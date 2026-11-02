@@ -69,7 +69,7 @@ sean 的价值在"知识可传承"，但**传承的载体是可读的结论，�
 | **多端需求**（可选，仅同需求多端实现时） | 契约 + 一致性校验 | `multi-target.md` |
 | 报错 / 异常处理 | 错误速查 | `errors.md` |
 
-**skill 根目录** = 本 `SKILL.md` 所在目录（`install.sh` 默认装到 `~/.hermes/skills/your-skills/sean/`）。不确定时先 `ls` 确认 `references/` 存在，再拼绝对路径读取。
+**skill 根目录** = 本 `SKILL.md` 所在目录（`git clone` 或复制到你的平台 skill 目录即可）。不确定时先 `ls` 确认 `references/` 存在，再拼绝对路径读取。
 
 **降级**：若环境无法读取同目录附属文件，直接走下方 **Quick Path**，不要凭记忆编造 reference 内容。
 

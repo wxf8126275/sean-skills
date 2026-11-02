@@ -42,17 +42,17 @@ v4 把整套流程塞进单个 52KB 的 `SKILL.md`，导致每次调用都重复
 ## 安装
 
 ```bash
-git clone <repo-url> ~/repos/sean-skills
-bash ~/repos/sean-skills/install.sh
-
-# 自定义安装位置
-bash ~/repos/sean-skills/install.sh /path/to/skills/sean
-
-# 建议加别名（省去拼脚本路径）
-alias sean-state='python3 ~/.hermes/skills/your-skills/sean/scripts/sean_state.py'
+git clone <repo-url> <你的平台 skill 目录>/sean
 ```
 
-安装内容：`SKILL.md`（唯一常驻）、`references/`（按需加载）、`templates/`、`scripts/`。
+各平台的 skill 目录不同（Claude Code 为 `~/.claude/skills/`、Hermes 为 `~/.hermes/skills/`、Codex 为 `~/.codex/`）；也可放任意位置由平台配置指向，或用 `sean export` 导出到目标平台格式（支持 `claude-code` / `cursor` / `copilot` / `codex`）。
+
+安装内容：`SKILL.md`（唯一常驻）、`references/`（按需加载）、`templates/`、`scripts/`（纯 Python 标准库，无需装依赖）。
+
+> 脚本快捷方式（路径按实际 clone 位置）：
+> ```bash
+> alias sean-state='python3 <你的 sean 目录>/scripts/sean_state.py'
+> ```
 
 ## 快速开始
 
@@ -187,9 +187,9 @@ docs/
 换 Agent / 换模型 → handoff.md + sync → 无缝恢复
 ```
 
-## 与 Hermes 的关系
+## 与宿主平台的关系
 
-sean 是 Hermes 的 skill，但**零代码侵入**——不改 Hermes 源码，纯 prompt 驱动。任何支持 skill 加载（且能读取同目录附属文件）的 agent 平台都可以适配；不支持时退化为 Quick Path。
+sean 是**纯 prompt 驱动的 skill**，零代码侵入——不改宿主平台源码，逻辑全部在本 skill 目录内。任何支持 skill 加载（且能读取同目录附属文件）的 agent 平台都可以适配；不支持时退化为 Quick Path。
 
 ## License
 
