@@ -2,6 +2,14 @@
 
 > AI-Native Team Development Workflow — standardizes how AI agents produce transferable knowledge. Any AI can take over any other AI's work, even across context resets or model changes.
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Version](https://img.shields.io/badge/version-v5.0.0-blue.svg)]()
+![Zero dependencies](https://img.shields.io/badge/dependencies-zero-brightgreen.svg)
+
+## 它解决什么问题
+
+多个 AI Agent（或同一个 AI 的多次会话）协作时，最大成本往往不是写代码，而是**交接**——「这个功能怎么做的、文件在哪、下一步是什么」。sean 用一套 TDD 驱动的标准工作流，让任何 AI 都能无缝接手任何其他 AI 的工作，即使换了模型、清了上下文。
+
 ## 什么是 sean？
 
 `sean` 是一套以前缀 `sean` 触发的 AI agent 开发工作流。它不约束人，而是约束 **AI Agent 在团队中的交付行为**——确保每个 Agent 产出可拼接、可审查、可传承。
@@ -38,6 +46,7 @@ v4 把整套流程塞进单个 52KB 的 `SKILL.md`，导致每次调用都重复
 - **产物索引**：`docs/artifacts/` 索引数据库脚本/批处理命令，产物文件留项目标准位置；`sean artifact check` 校验 catalog ↔ state ↔ 磁盘一致，`run` 由脚本强制 dry-run
 - **状态恢复**：进程被杀后 `sean sync` 从测试报告重建
 - **旧版兼容**：v4 全量 `state.json` 首次读取时自动迁移，无需手工处理
+- **平台无关**：纯 prompt 驱动，不依赖任何特定框架；兼容 Claude Code / Cursor / Codex / Copilot 等任何支持 skill 加载的平台
 
 ## 安装
 
@@ -187,9 +196,13 @@ docs/
 换 Agent / 换模型 → handoff.md + sync → 无缝恢复
 ```
 
-## 与宿主平台的关系
+## 平台兼容
 
-sean 是**纯 prompt 驱动的 skill**，零代码侵入——不改宿主平台源码，逻辑全部在本 skill 目录内。任何支持 skill 加载（且能读取同目录附属文件）的 agent 平台都可以适配；不支持时退化为 Quick Path。
+sean 是**纯 prompt 驱动的 skill**，零代码侵入——不改宿主平台源码，逻辑全部在本 skill 目录内，仅 `scripts/` 用到 Python 标准库。
+
+- **直接使用**：任何支持 skill 加载（且能读取同目录附属文件）的平台均可直接使用，包括 Claude Code、Cursor、Codex、GitHub Copilot、Hermes 等。
+- **导出适配**：`sean export` 可把工作流导出为目标平台格式（`claude-code` / `cursor` / `copilot` / `codex`）。
+- **降级兜底**：平台无法读取附属文件时，自动退化为 Quick Path——核心 TDD 闭环仍可执行。
 
 ## License
 
