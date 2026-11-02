@@ -1,14 +1,16 @@
-# sean-skills
+# sean · AI 团队开发工作流
 
-> AI-Native Team Development Workflow — standardizes how AI agents produce transferable knowledge. Any AI can take over any other AI's work, even across context resets or model changes.
+> 一套 AI Agent 团队开发工作流。核心价值：**让 AI 协作不返工**——TDD 硬约束保证代码正确，标准化交接保证知识传承，任何 AI 随时无缝接手，换模型、清上下文都不丢现场。
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Version](https://img.shields.io/badge/version-v5.0.0-blue.svg)]()
-![Zero dependencies](https://img.shields.io/badge/dependencies-zero-brightgreen.svg)
 
-## 它解决什么问题
+## 核心价值
 
-多个 AI Agent（或同一个 AI 的多次会话）协作时，最大成本往往不是写代码，而是**交接**——「这个功能怎么做的、文件在哪、下一步是什么」。sean 用一套 TDD 驱动的标准工作流，让任何 AI 都能无缝接手任何其他 AI 的工作，即使换了模型、清了上下文。
+- **不返工**：任何 AI 无缝接手，不必再「重新理解这个功能怎么做的、文件在哪、下一步是什么」。
+- **保证质量**：TDD 硬约束（先 RED 后 GREEN）+ 测试质量门，禁止假测试。
+- **知识累积**：`handoff.md` / `bugs.md` / `lessons.md` 沉淀经验，项目越用越聪明。
+- **换模型无感**：知识不绑定在某个模型或 Agent 上，随时可交接、可恢复。
 
 ## 什么是 sean？
 
