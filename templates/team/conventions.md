@@ -28,6 +28,11 @@ chore/<task-id>-<slug>
 - No silent catch — all errors must be handled explicitly
 - Public functions must have docstrings/comments explaining WHY, not WHAT
 
+## Cross-Module Calls
+
+- Before calling any symbol from another module (function / type / constant), grep and read its actual signature/definition first — never assume from memory or naming.
+- Read enough of the dependency's implementation to understand side effects and error behavior, not just the signature.
+
 ## Test Requirements
 
 - Every public function has at least one test
