@@ -51,6 +51,8 @@
 
 ## 执行循环（每个 task）
 
+**串行执行 `start_n` 到最后一个 task**：对每个 task 依次走下方 1-9 步。**一个 task 完成后立即进入下一个 task，不要停下来等用户确认**——只有（a）Fix Loop 失败标 `failed`、（b）连续 2 个 task 失败、或（c）全部 task 完成时才停止。
+
 ### 1. 依赖检查
 
 所有 `depends_on` 必须为 `done`。否则提示用户：先跑依赖 / 跳过。
@@ -132,6 +134,8 @@ python3 <sean-root>/scripts/sean_state.py task-status <name> <n> done \
 ```
 
 报告用 `templates/test-report.md`，**≤15 行**，只保留：结果计数、RED 观察（1 行）、GREEN 观察（1 行）、结论。
+
+**然后继续**：若还有未执行的 task（序号 > 当前），**立即回到第 1 步执行下一个**；若已是最后一个，进入 Post-execution。
 
 ---
 
