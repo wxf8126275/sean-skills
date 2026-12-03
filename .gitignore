@@ -26,3 +26,6 @@ __pycache__/
 
 # Project-level test reports (generated at runtime)
 /test-reports/
+
+# Generated articles (local drafts)
+/docs/articles/
