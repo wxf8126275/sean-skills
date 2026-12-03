@@ -3,7 +3,7 @@
 > 一套 AI Agent 团队开发工作流。核心价值：**让 AI 协作不返工**——TDD 硬约束保证代码正确，标准化交接保证知识传承，任何 AI 随时无缝接手，换模型、清上下文都不丢现场。
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-v5.0.0-blue.svg)]()
+[![Version](https://img.shields.io/badge/version-v5.0.1-blue.svg)]()
 
 ## 核心价值
 
