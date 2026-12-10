@@ -56,12 +56,15 @@ sean 的价值在"知识可传承"，但**传承的载体是可读的结论，�
 | 命令 | 作用 | 必读 |
 |---|---|---|
 | `init <project>` | 初始化（conventions + onboarding） | `cmd-init.md` |
-| `start <name> [desc...]` | 创建需求文档 | `cmd-start.md` |
+| `start <name> [desc...]` | 需求定型（四轮交互 + `R-xx` + 门禁自检） | `cmd-start.md` |
+| `design <name> [--allow-no-prototype]` | 方案条目 `S-xx` + 追溯矩阵 + 可点击原型 | `cmd-design.md` |
 | `plan <name>` | 拆解 TDD 任务 + 推断产物 | `cmd-plan.md` |
 | `run <name> [N] [--dry-run] [--no-fix] [--lite]` | 执行任务（TDD + 回归 + 交接） | `cmd-run.md` |
 | `task <name> <N> [--lite]` | 执行单个任务 | `cmd-run.md` |
 | `handoff <name> [--lite]` | 生成交接文档 | `cmd-handoff.md` |
 | `review <name>` | diff 级自审 + 五维评估 | `cmd-review.md` |
+| `accept <name>` | 验收单（客观项脚本判 / 主观项人勾） | `cmd-accept.md` |
+| `deliver <name>` | 交付单（需验收已签字；三处 TODO 由 AI 补） | `cmd-deliver.md` |
 | `bug <name> [desc] [--task N] [--already-fixed --files f]` | 记录/修复实测 bug（test-first） | `cmd-bug.md` |
 | `artifact <name> <action> [path] [--execute]` | 执行/验证产物（默认 dry-run） | `cmd-artifact.md` |
 | `dispatch / sync / fix / undo / retry / list / status / report / switch / clean / learn / findings / export` | 维护类命令 | `cmd-maintenance.md` |
@@ -103,7 +106,7 @@ Quick Path **不生成**：artifacts catalog、review 五维评估、findings、
 
 ## 路径约定
 
-文档在 `docs/`（`requirements/` `plans/` `test-reports/` `team/` `artifacts/`），状态在 `docs/.sean/`（`state.json` 摘要 + `features/<name>.json` 明细 + `history/`）。完整目录树见 `README.md`。
+文档在 `docs/`（`requirements/` `specs/` `plans/` `test-reports/` `team/` `artifacts/`），状态在 `docs/.sean/`（`state.json` 摘要 + `features/<name>.json` 明细 + `history/`），可点击原型在 `prototype/<name>/`。完整目录树见 `README.md`。
 
 **产物目录是索引，不是容器。** DB 脚本 / 批处理 / 配置留在项目标准位置（`migrations/` `scripts/` `config/`），`docs/artifacts/` 只索引。产物由 AI 在 `sean plan` 阶段自行推断，分 database/batch/config 三类，各有 status/executed/verified 三维。规则见 `references/cmd-plan.md`。
 

@@ -147,7 +147,8 @@ sean 有固定开销（路由加载 + 状态落盘）。以下情形**直接干�
 | 命令 | 作用 |
 |------|------|
 | `sean init <project>` | 初始化项目（conventions.md + onboarding.md） |
-| `sean start <name> [desc...]` | 创建需求文档 |
+| `sean start <name> [desc...]` | 需求定型（四轮交互 + `R-xx` + 门禁） |
+| `sean design <name> [--allow-no-prototype]` | 方案条目 `S-xx` + 追溯矩阵 + 可点击原型 |
 | `sean plan <name>` | 生成 TDD 实现计划（含产物推断） |
 | `sean run <name> [N] [--dry-run] [--no-fix] [--lite]` | 执行计划 |
 | `sean task <name> <N> [--lite]` | 执行单个 task |
@@ -155,6 +156,8 @@ sean 有固定开销（路由加载 + 状态落盘）。以下情形**直接干�
 | `sean handoff <name> [--lite]` | 生成交接文档 |
 | `sean sync <name>` | 从测试报告重建状态 |
 | `sean review <name>` | diff 级自审 + 五维评估 + findings |
+| `sean accept <name>` | 生成验收单（客观项脚本判，主观项人勾） |
+| `sean deliver <name>` | 生成交付单（需验收已签字） |
 | `sean learn <name>` | 从历史报告提取可复用模式 |
 | `sean findings [name]` | 查看/管理 findings |
 | `sean fix [name]` | 修复最近失败的任务 |
@@ -168,8 +171,11 @@ sean 有固定开销（路由加载 + 状态落盘）。以下情形**直接干�
 
 ```
 docs/
-├── requirements/          # 需求文档
+├── requirements/          # 需求文档（R-xx，FROZEN）
+├── specs/                 # 方案（S-xx）+ 追溯矩阵 + 设计 token
 ├── plans/                 # 实现计划
+├── acceptance/            # 验收单（客观项脚本判，主观项人勾）
+├── deliveries/            # 交付单（交付内容 + 证据 + 运行说明）
 ├── artifacts/             # 产物索引（非容器）
 ├── test-reports/<date>-<feature>/
 │   ├── task-N-<name>.md   # 每 task ≤15 行
@@ -186,6 +192,8 @@ docs/
     ├── features/<name>.json
     ├── active
     └── history/           # index.jsonl + 最小逆向补丁
+
+prototype/<name>/          # 可点击高保真原型（纯静态 HTML）
 ```
 
 ## 核心流程

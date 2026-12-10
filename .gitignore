@@ -29,3 +29,6 @@ __pycache__/
 
 # Generated articles (local drafts)
 /docs/articles/
+
+# AI session logs
+production/
