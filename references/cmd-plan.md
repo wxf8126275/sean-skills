@@ -4,6 +4,28 @@
 
 ---
 
+## 前置：需求已定型
+
+```bash
+python3 <sean-root>/scripts/sean_gate.py <name> --stage requirement
+```
+
+- `PASS` → 可以拆任务。
+- `FAIL`（`E1` 无 R / `E7` 未定型 / `E8` 空号未声明）→ **STOP**，先补需求或补齐变更记录。
+
+**产品方案不是前置条件。** 两种走法都合法：
+
+| 你的选择 | plan 怎么拆 |
+|---|---|
+| 没写方案 | 直接按需求的 R 条目拆 task，`acceptance` 用该条的验收标准 |
+| 写了方案 | 按 `S-xx` 拆，矩阵保证每个 task 都能回溯到 R；顺手跑一次 `--stage design` 确认矩阵闭合 |
+
+有方案时多跑一次门禁的理由：方案理解错 → task 全错 → 代码全废，这是全链路最贵的一次返工；矩阵闭合能让这个错误在拆任务前就暴露。
+
+> 多条需求先汇总（`sean group`）再拆：汇总需求的 `R-01..R-NN` 是全局唯一的，task 能直接引用。
+
+---
+
 ## 前置：多端 feature 必须先有契约
 
 若 state 中该 feature 有 `targets` 键（`sean_state.py targets list <name>` 可确认）：

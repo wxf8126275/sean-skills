@@ -49,6 +49,32 @@ sean 的价值在"知识可传承"，但**传承的载体是可读的结论，�
 
 ---
 
+## 流水线（主链路）
+
+```
+① 需求（可多条）      ② 汇总           ③ 产品方案（可选）    ④ 原型（可选）   ⑤ 实现
+  sean start            sean group        sean design          sean design     sean plan → run
+  人签 FROZEN            R 重编号 + 映射   DRAFT → REVIEWED      prototype/      逐 task 落地
+```
+
+| 步 | 命令 | 产出 | 状态标记 |
+|---|---|---|---|
+| ① 需求 | `sean start` | 一条需求，可按需建多条 | `定型：FROZEN` |
+| ② 汇总 | `sean group` | 汇总需求：`R-01..R-NN` + 来源映射表 | `--from` / `--add` / `--all` / 省略即可沿用上次清单 |
+| ③ 产品方案 | `sean design` | 方案条目 / 追溯矩阵 / 页面规格 | `状态：DRAFT → REVIEWED` |
+| ④ 原型 | `sean design` | `prototype/<name>/*.html` | 无标记，可不出 |
+| ⑤ 实现 | `sean plan` / `sean run` | 任务 + 代码 + 测试 | task `done` |
+
+**③④ 是可选增强，不是关卡。**
+
+- 不想要产品方案 → 跳过 `design`，`sean plan` 直接读汇总需求拆任务。
+- 不想要原型 → `sean design --no-prototype`，原型相关门禁（D7/D8/D9-D12）降级或跳过。
+- 想要"半套"（只出方案不出原型 / 先出原型再补方案）都是合法的，由你决定。
+
+方案门禁（D1-D15 / V1-V9）依然存在，但它约束的是**「既然你写了方案，它就得能落地」**，而不是「必须先写方案」。方案一旦存在，追溯矩阵必须闭合——这是 `plan` 敢于照着它拆任务的前提。
+
+**为什么先汇总再设计：** 每条需求各自从 `R-01` 开始编号，直接拼进一个方案会撞号，矩阵无法定位。`sean group` 把 N 条需求重编为连续编号并保留来源映射，此后 design / gate / plan / run 全部按单需求处理。
+
 ## 命令路由（按需加载 command reference）
 
 本文件 = 触发入口 + 公共铁律 + 路由。**执行某命令前，先读其 reference**（位于 skill 根目录的 `references/`）：
@@ -57,14 +83,16 @@ sean 的价值在"知识可传承"，但**传承的载体是可读的结论，�
 |---|---|---|
 | `init <project>` | 初始化（conventions + onboarding） | `cmd-init.md` |
 | `start <name> [desc...]` | 需求定型（四轮交互 + `R-xx` + 门禁自检） | `cmd-start.md` |
-| `design <name> [--allow-no-prototype]` | 方案条目 `S-xx` + 追溯矩阵 + 可点击原型 | `cmd-design.md` |
+| `group <提案名> --from a,b,c` | 汇总多条需求（R 重编号 + 来源映射），作为方案的唯一输入 | `cmd-group.md` |
+| `design <name> [--no-prototype]` | 产品方案：`S-xx` + 追溯矩阵 + 页面规格 + 假设/自曝弱点；`--no-prototype` 不出原型 | `cmd-design.md` |
+| `proto <name> [--record pass\|fail --by 名字]` | 原型线：按页面规格绘制 + 机械门禁 + 人工评审（独立于 `review`） | `cmd-proto.md` |
 | `plan <name>` | 拆解 TDD 任务 + 推断产物 | `cmd-plan.md` |
 | `run <name> [N] [--dry-run] [--no-fix] [--lite]` | 执行任务（TDD + 回归 + 交接） | `cmd-run.md` |
 | `task <name> <N> [--lite]` | 执行单个任务 | `cmd-run.md` |
 | `handoff <name> [--lite]` | 生成交接文档 | `cmd-handoff.md` |
 | `review <name>` | diff 级自审 + 五维评估 | `cmd-review.md` |
-| `accept <name>` | 验收单（客观项脚本判 / 主观项人勾） | `cmd-accept.md` |
-| `deliver <name>` | 交付单（需验收已签字；三处 TODO 由 AI 补） | `cmd-deliver.md` |
+| `review <name> --design` | 方案独立评审，只评方案文本不评原型（能力声明 / 四段式阻断 / 根因归因 / 返工清单） | `cmd-review.md` |
+| `change <name>` | 需求变更维护：改源需求 → 重新汇总 → 重跑方案（若已出） | `cmd-change.md` |
 | `bug <name> [desc] [--task N] [--already-fixed --files f]` | 记录/修复实测 bug（test-first） | `cmd-bug.md` |
 | `artifact <name> <action> [path] [--execute]` | 执行/验证产物（默认 dry-run） | `cmd-artifact.md` |
 | `dispatch / sync / fix / undo / retry / list / status / report / switch / clean / learn / findings / export` | 维护类命令 | `cmd-maintenance.md` |

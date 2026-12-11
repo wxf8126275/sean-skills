@@ -22,17 +22,17 @@
 
 v4 把整套流程塞进单个 52KB 的 `SKILL.md`，导致每次调用都重复吞下约 13k token 的说明书；`state.json` 每次全量重写，`history` 存两份完整快照。v5 重新平衡了"可传承"与"成本"：
 
-| 维度 | v4 | v5 |
-|---|---|---|
-| 技能常驻 | 单文件 1297 行 / 52KB / ≈13k tok | 路由主文件 ≈200 行 / ≈2k tok |
-| 命令细节 | 全部常驻 | `references/` 按需加载 |
-| state 存储 | 单文件全量，随 feature 线性膨胀 | `state.json` 摘要 + `features/<name>.json` 明细 |
-| history | `before` + `after` 两份完整快照 | 仅存被改动字段的旧值，单条 <1KB |
-| 状态写入 | AI 手写整个 JSON | `sean_state.py` 增量写入 |
-| 上下文读取 | "读所有 files_modify" | grep 定位 + 定向读片段 |
-| 失败输出 | 读完整错误输出 | 首个 failure 尾部 30 行 |
-| review | 重读全部源码 | 基于 `git diff` + 机械检查 |
-| 文档 | 固定全量产出 | `--lite` 可按需裁剪 |
+| 维度       | v4                                  | v5                                                  |
+| ---------- | ----------------------------------- | --------------------------------------------------- |
+| 技能常驻   | 单文件 1297 行 / 52KB / ≈13k tok   | 路由主文件 ≈200 行 / ≈2k tok                      |
+| 命令细节   | 全部常驻                            | `references/` 按需加载                            |
+| state 存储 | 单文件全量，随 feature 线性膨胀     | `state.json` 摘要 + `features/<name>.json` 明细 |
+| history    | `before` + `after` 两份完整快照 | 仅存被改动字段的旧值，单条 <1KB                     |
+| 状态写入   | AI 手写整个 JSON                    | `sean_state.py` 增量写入                          |
+| 上下文读取 | "读所有 files_modify"               | grep 定位 + 定向读片段                              |
+| 失败输出   | 读完整错误输出                      | 首个 failure 尾部 30 行                             |
+| review     | 重读全部源码                        | 基于 `git diff` + 机械检查                        |
+| 文档       | 固定全量产出                        | `--lite` 可按需裁剪                               |
 
 重点：**砍掉的是重复读取与机器可生成的内容，不是交接信息本身。** `handoff.md`、`bugs.md`、`review.md` 一个都没少。
 
@@ -61,6 +61,7 @@ git clone <repo-url> <你的平台 skill 目录>/sean
 安装内容：`SKILL.md`（唯一常驻）、`references/`（按需加载）、`templates/`、`scripts/`（纯 Python 标准库，无需装依赖）。
 
 > 脚本快捷方式（路径按实际 clone 位置）：
+>
 > ```bash
 > alias sean-state='python3 <你的 sean 目录>/scripts/sean_state.py'
 > ```
@@ -71,22 +72,27 @@ git clone <repo-url> <你的平台 skill 目录>/sean
 # 1. 初始化项目（一次性）
 sean init my-project
 
-# 2. 创建需求
+# 2. ① 需求 —— 一条需求一个文件，需要几条就建几条
 sean start comments "文档评论功能"
+sean start search   "搜索"
+sean start billing  "计费"
 
-# 3. 生成 TDD 计划
-sean plan comments
+# 3. ② 汇总 —— 多条需求合成一份，R 重编号并保留来源映射
+sean group portal --all                   # 或 --from comments,search,billing
 
-# 4. 预览
-sean run comments --dry-run
+# 4. ③ 产品方案（可选）—— 不想要方案就跳过，直接 sean plan
+sean design portal
+sean design portal --no-prototype        # 只要方案，不出原型
 
-# 5. 执行
-sean run comments              # 完整模式：TDD + 回归 + handoff + artifacts
-sean run comments --lite       # 轻量模式：TDD + 回归 + 一行 handoff
+# 5. 独立评审（可选，跟随方案）
+sean review portal --design
 
-# 6. 交接与自审
-sean handoff comments
-sean review comments
+# 6. ⑤ 拆解与执行
+sean plan portal
+sean run portal                          # TDD + 回归 + handoff + artifacts
+sean run portal --lite                   # 轻量：TDD + 回归 + 一行 handoff
+sean handoff portal
+sean review portal                       # diff 级自审
 ```
 
 ## 多端一致（可选，默认关闭）
@@ -144,38 +150,39 @@ sean 有固定开销（路由加载 + 状态落盘）。以下情形**直接干�
 
 ## 命令速查
 
-| 命令 | 作用 |
-|------|------|
-| `sean init <project>` | 初始化项目（conventions.md + onboarding.md） |
-| `sean start <name> [desc...]` | 需求定型（四轮交互 + `R-xx` + 门禁） |
-| `sean design <name> [--allow-no-prototype]` | 方案条目 `S-xx` + 追溯矩阵 + 可点击原型 |
-| `sean plan <name>` | 生成 TDD 实现计划（含产物推断） |
-| `sean run <name> [N] [--dry-run] [--no-fix] [--lite]` | 执行计划 |
-| `sean task <name> <N> [--lite]` | 执行单个 task |
-| `sean dispatch <plan> [--format json\|yaml\|text]` | 按依赖 wave 分组，输出子智能体任务描述 |
-| `sean handoff <name> [--lite]` | 生成交接文档 |
-| `sean sync <name>` | 从测试报告重建状态 |
-| `sean review <name>` | diff 级自审 + 五维评估 + findings |
-| `sean accept <name>` | 生成验收单（客观项脚本判，主观项人勾） |
-| `sean deliver <name>` | 生成交付单（需验收已签字） |
-| `sean learn <name>` | 从历史报告提取可复用模式 |
-| `sean findings [name]` | 查看/管理 findings |
-| `sean fix [name]` | 修复最近失败的任务 |
-| `sean bug <name> [desc] [--task N] [--already-fixed --files f1,f2]` | 记录/修复 run 后发现的 bug |
-| `sean artifact <name> <action> [path] [--execute]` | 执行/验证产物（默认 dry-run） |
-| `sean undo [name] [steps] [--with-files]` | 撤销（state 走补丁，文件走 git） |
-| `sean retry <name>` | 重试最近失败的任务 |
-| `sean list` / `status` / `report` / `switch` / `export` / `clean` | 状态维护 |
+| 命令                                                                          | 作用                                                                 |
+| ----------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `sean init <project>`                                                       | 初始化项目（conventions.md + onboarding.md）                         |
+| `sean start <name> [desc...]`                                               | 需求定型（四轮交互 + `R-xx` + 门禁）                               |
+| `sean group <name> [--from a,b,c] [--add d] [--all]`                        | 汇总多条需求（R 重编号 + 来源映射）；省略 `--from` 沿用上次清单       |
+| `sean design <name> [--no-prototype]`                                       | 产品方案：方案条目 + 追溯矩阵 + 页面规格 + 假设/自曝弱点；可不出原型 |
+| `sean proto <name> [--record pass\|fail --by 名字]`                         | 原型线：按页面规格绘制 + 评审包 + 人工结论（独立于 `review`）         |
+| `sean plan <name>`                                                          | 生成 TDD 实现计划（含产物推断）                                      |
+| `sean run <name> [N] [--dry-run] [--no-fix] [--lite]`                       | 执行计划                                                             |
+| `sean task <name> <N> [--lite]`                                             | 执行单个 task                                                        |
+| `sean dispatch <plan> [--format json\|yaml\|text]`                            | 按依赖 wave 分组，输出子智能体任务描述                               |
+| `sean handoff <name> [--lite]`                                              | 生成交接文档                                                         |
+| `sean sync <name>`                                                          | 从测试报告重建状态                                                   |
+| `sean review <name>`                                                        | diff 级自审 + 五维评估 + findings                                    |
+| `sean review <name> --design`                                               | 方案文本独立评审（不评原型）→ 能力声明 / 阻断项 / 根因 / 返工清单     |
+| `sean change <name>`                                                        | 需求变更维护：改需求 → 重新汇总 → 重跑方案                         |
+| `sean learn <name>`                                                         | 从历史报告提取可复用模式                                             |
+| `sean findings [name]`                                                      | 查看/管理 findings                                                   |
+| `sean fix [name]`                                                           | 修复最近失败的任务                                                   |
+| `sean bug <name> [desc] [--task N] [--already-fixed --files f1,f2]`         | 记录/修复 run 后发现的 bug                                           |
+| `sean artifact <name> <action> [path] [--execute]`                          | 执行/验证产物（默认 dry-run）                                        |
+| `sean undo [name] [steps] [--with-files]`                                   | 撤销（state 走补丁，文件走 git）                                     |
+| `sean retry <name>`                                                         | 重试最近失败的任务                                                   |
+| `sean list` / `status` / `report` / `switch` / `export` / `clean` | 状态维护                                                             |
 
 ## 目录结构（项目中）
 
 ```
 docs/
 ├── requirements/          # 需求文档（R-xx，FROZEN）
-├── specs/                 # 方案（S-xx）+ 追溯矩阵 + 设计 token
+├── specs/                 # 方案（S-xx）+ 追溯矩阵 + 页面规格 + 设计 token
+├── reviews/               # 方案评审报告（能力声明 + B-xx 阻断 + 根因 + RC 返工清单）
 ├── plans/                 # 实现计划
-├── acceptance/            # 验收单（客观项脚本判，主观项人勾）
-├── deliveries/            # 交付单（交付内容 + 证据 + 运行说明）
 ├── artifacts/             # 产物索引（非容器）
 ├── test-reports/<date>-<feature>/
 │   ├── task-N-<name>.md   # 每 task ≤15 行
@@ -196,15 +203,25 @@ docs/
 prototype/<name>/          # 可点击高保真原型（纯静态 HTML）
 ```
 
-## 核心流程
+## 核心流程：需求可多条，方案与原型都可选
 
 ```
-需求文档 → TDD 任务拆解 → 逐个执行（RED→GREEN）
-    ↓
-端到端回归（一次）→ 交接文档 → 提交信息建议
-    ↓
-换 Agent / 换模型 → handoff.md + sync → 无缝恢复
+① 需求（可多条）      ② 汇总           ③ 产品方案（可选）    ④ 原型（可选）    ⑤ 实现
+  sean start            sean group        sean design          sean design      plan → run
+  人签 FROZEN            R 重编号 + 映射   DRAFT → REVIEWED      prototype/       TDD RED→GREEN
 ```
+
+| 步          | 谁负责                | 拦住什么                           | 能不能跳过                                 |
+| ----------- | --------------------- | ---------------------------------- | ------------------------------------------ |
+| ① 需求     | 需求方（签 FROZEN）   | 做错东西                           | 不能——不写需求直接写代码不在 sean 范围内 |
+| ② 汇总     | AI 机械合并           | 多需求编号撞车、矩阵无法定位       | 只有一条需求时不需要                       |
+| ③ 产品方案 | AI 起草 + AI 独立评审 | 拍脑袋实现：字段、状态、边界全靠猜 | **能**，`sean plan` 直接读需求     |
+| ④ 原型     | AI 生成               | 理解偏差                           | **能**，`--no-prototype`           |
+| ⑤ 实现     | AI（TDD + 回归）      | 假绿、回归                         | 不能                                       |
+
+③④ 是**由你决定要不要的增强，不是关卡**。但一旦选择写方案，它就得能落地：追溯矩阵必须闭合（D5/D6），否则 plan 拆出的 task 与需求对不上，返工成本比不写方案更高。
+
+换 Agent / 换模型 → `handoff.md` + `sync` → 无缝恢复。
 
 ## 平台兼容
 
