@@ -13,9 +13,9 @@
 
 顺序固定，不可颠倒：
 
-1. `sean design <name>` 写完页面规格
-2. `sean_gate.py <name> --stage design` 过 D12（清单 ↔ 规格 ↔ 文件三向一致）
-3. 才画原型 `prototype/<name>/`
+1. `sean design <name>` 写完页面规格（默认不出原型，这一步只产文档）
+2. `sean design <name> --prototype` 才画 `prototype/<name>/`
+3. `sean_gate.py <name> --stage design --prototype` 过 D12（清单 ↔ 规格 ↔ 文件三向一致）
 
 > 规格没写清就去补规格，**不要在原型里临场决定**。否则原型变成第二份规格，
 > 改一处要改两处，且 D12 判不出哪份为准。

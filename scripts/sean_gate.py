@@ -30,7 +30,7 @@ design 阶段追加（方案 + 原型）:
   D3  S 编号唯一连续          D4  追溯矩阵可解析
   D5  每条 R 被覆盖           D6  矩阵无悬空引用
   D7  可点击原型存在          D8  页面规格含字段/动作
-  D9  原型有效行数 ≥150       D10 原型有数据密度
+  D9  原型有效行数 ≥150（仅 --prototype 时判）       D10 原型有数据密度
   D11 原型交互绑定 ≥2         D12 页面清单/页面规格/原型文件三向一致
   D13 自曝弱点可指认影响      D14 假设有阻塞范围、开放问题有默认值
   D15 契约层无模糊表述
@@ -476,7 +476,7 @@ def check_design(root: Path, feature: str, spec_path: Path | None,
     skip_proto = allow_no_prototype or prototype_out_of_scope
     proto_note = ("本轮不检查原型（方案评审只判文本，原型由人工走查）"
                   if prototype_out_of_scope
-                  else "已按 --no-prototype 降级（本方案不出原型）。")
+                  else "默认不出原型；本方案需要原型时加 --prototype。")
 
     def err(code: str, msg: str) -> None:
         errors.append({"code": code, "msg": msg})
@@ -836,7 +836,7 @@ def check_design_review(root: Path, feature: str, spec_path: Path | None,
 
 def run_stage(root: Path, feature: str, stage: str = "requirement",
               req_path: Path | None = None, spec_path: Path | None = None,
-              allow_no_prototype: bool = False,
+              allow_no_prototype: bool = True,
               review_path: Path | None = None,
               text_only: bool = False) -> dict:
     """按阶段串行判定：design 需先过 requirement，design-review 需先过 design。"""
@@ -981,9 +981,11 @@ def main(argv: list[str]) -> int:
     p.add_argument("--requirement", help="显式指定需求文件（覆盖自动定位）")
     p.add_argument("--spec", help="显式指定方案文件（覆盖自动定位）")
     p.add_argument("--review", help="显式指定方案评审报告（覆盖自动定位）")
+    p.add_argument("--prototype", dest="build_prototype", action="store_true",
+                   help="本方案出原型：启用 D7/D8 与 D9~D12（默认不出原型）")
     p.add_argument("--no-prototype", "--allow-no-prototype", dest="allow_no_prototype",
                    action="store_true",
-                   help="本方案不出原型：D7/D8 降级为 warn，D9-D12 跳过")
+                   help="兼容旧写法：不出原型现已是默认行为")
     p.add_argument("--text-only", dest="text_only", action="store_true",
                    help="只判文本：跳过原型检查（D7/D9~D12），用于方案评审入口")
     p.add_argument("--json", action="store_true", help="输出 JSON")
@@ -1002,8 +1004,9 @@ def main(argv: list[str]) -> int:
         review_path = Path(args.review)
         review_path = review_path if review_path.is_absolute() else (root / review_path)
 
+    allow_no_prototype = args.allow_no_prototype or not args.build_prototype
     res = run_stage(root, args.feature, args.stage, req_path, spec_path,
-                    args.allow_no_prototype, review_path, text_only=args.text_only)
+                    allow_no_prototype, review_path, text_only=args.text_only)
 
     if args.json:
         print(json.dumps(res, ensure_ascii=False, indent=2))

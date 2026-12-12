@@ -381,7 +381,7 @@ class TestDesign(GateCase):
         self.assertIn("D11", self.codes(res))
 
     def test_no_prototype_is_allowed(self):
-        """原型是可选项：--no-prototype 时缺原型/缺页面规格降级为 warn，不阻断。"""
+        """原型是可选项：不出原型时缺原型/缺页面规格降级为 warn，不阻断。"""
         spec = GOOD_SPEC.split("## 页面规格")[0]
         res = self.seed(spec=spec, with_proto=False, allow_no_proto=True)
         self.assertNotEqual(res["verdict"], "FAIL", self.codes(res))
@@ -417,6 +417,15 @@ class TestDesign(GateCase):
             "- **字段**：开关\n- **动作**：切换后保存\n\n"
             "### 成绩页 `prototype/demo/grades.html`")
         res = self.seed(spec=spec, with_proto=True)
+        self.assertIn("D12", self.codes(res))
+
+    def test_page_list_consistency_still_checked_without_prototype(self):
+        """默认不出原型时，清单 ↔ 规格 比对仍生效：两者都在文档里，与画不画原型无关。"""
+        spec = GOOD_SPEC.replace(
+            "| 成绩 | prototype/demo/grades.html | S-02 |",
+            "| 成绩 | prototype/demo/grades.html | S-02 |\n"
+            "| 设置 | prototype/demo/settings.html | S-02 |")
+        res = self.seed(spec=spec, with_proto=False, allow_no_proto=True)
         self.assertIn("D12", self.codes(res))
 
     def test_missing_weak_points_is_warn(self):
@@ -573,7 +582,8 @@ GOOD_REVIEW = """\
 class TestPrototypeOutOfScope(GateCase):
     """方案评审只判文本：原型不参与评审，改由人工走查。"""
 
-    def seed(self, stage: str = "design-review", text_only: bool = False) -> dict:
+    def seed(self, stage: str = "design-review", text_only: bool = False,
+             check_prototype: bool = False) -> dict:
         (self.root / "docs" / "requirements" / "2026-12-10-demo.md").write_text(
             make_doc(), encoding="utf-8")
         spec_p = self.root / "docs" / "specs" / "2026-12-10-demo.md"
@@ -587,7 +597,9 @@ class TestPrototypeOutOfScope(GateCase):
         rp = self.root / "docs" / "reviews" / "2026-12-10-demo-design-review.md"
         rp.parent.mkdir(parents=True, exist_ok=True)
         rp.write_text(GOOD_REVIEW, encoding="utf-8")
-        return sean_gate.run_stage(self.root, "demo", stage, text_only=text_only)
+        return sean_gate.run_stage(self.root, "demo", stage,
+                                   allow_no_prototype=not check_prototype,
+                                   text_only=text_only)
 
     def test_review_stage_skips_prototype(self):
         """原型是骨架也不影响方案评审：D9/D10 不进评审结论。"""
@@ -598,9 +610,15 @@ class TestPrototypeOutOfScope(GateCase):
         self.assertEqual(res["design"]["prototype"]["scope"], "skipped")
 
     def test_design_stage_still_checks_prototype(self):
-        """作者自检仍然严格：同一份骨架原型在 design 阶段必须 FAIL。"""
-        res = self.seed(stage="design")
+        """出原型时仍然严格：同一份骨架原型在 design 阶段必须 FAIL。"""
+        res = self.seed(stage="design", check_prototype=True)
         self.assertIn("D9", self.codes(res))
+
+    def test_design_stage_skips_prototype_by_default(self):
+        """默认不出原型：作者自检不带开关时，原型块整块跳过，不判骨架页。"""
+        res = self.seed(stage="design")
+        self.assertNotIn("D9", self.codes(res))
+        self.assertEqual(res["design"]["prototype"]["scope"], "no-prototype")
 
     def test_text_only_skips_prototype_at_design_stage(self):
         """评审者显式用 --text-only 时，design 阶段也只看文本。"""

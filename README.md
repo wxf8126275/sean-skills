@@ -24,7 +24,7 @@ v4 把整套流程塞进单个 52KB 的 `SKILL.md`，导致每次调用都重复
 
 | 维度       | v4                                  | v5                                                  |
 | ---------- | ----------------------------------- | --------------------------------------------------- |
-| 技能常驻   | 单文件 1297 行 / 52KB / ≈13k tok   | 路由主文件 ≈200 行 / ≈2k tok                      |
+| 技能常驻   | 单文件 1297 行 / 52KB / ≈13k tok   | 路由主文件 ≈170 行 / ≈2k tok                      |
 | 命令细节   | 全部常驻                            | `references/` 按需加载                            |
 | state 存储 | 单文件全量，随 feature 线性膨胀     | `state.json` 摘要 + `features/<name>.json` 明细 |
 | history    | `before` + `after` 两份完整快照 | 仅存被改动字段的旧值，单条 <1KB                     |
@@ -81,11 +81,13 @@ sean start billing  "计费"
 sean group portal --all                   # 或 --from comments,search,billing
 
 # 4. ③ 产品方案（可选）—— 不想要方案就跳过，直接 sean plan
-sean design portal
-sean design portal --no-prototype        # 只要方案，不出原型
+sean design portal                              # 默认只出文档，不画原型
+sean design portal --prototype                  # 画出原型，第 5 步才有得评
 
-# 5. 独立评审（可选，跟随方案）
-sean review portal --design
+# 5. 评审（可选，③④ 各一条线，互不阻塞）
+sean review portal --design                     # 方案文本：自洽性 / 追溯闭合
+sean proto portal                               # ④ 原型线：机械核对 + 列人工判据（需第 4 步 --prototype）
+sean proto portal --record pass --by zhangsan   # 走查结论写回方案「变更记录」
 
 # 6. ⑤ 拆解与执行
 sean plan portal
@@ -126,7 +128,7 @@ python3 <sean-root>/scripts/sean_parity.py --feature login-v2
 - **共享 golden cases** 是消除逻辑漂移的关键：三端跑同一批 JSON 用例，而不是各写各的断言。
 - **不要求三端都装 sean**：`results/<target>.json` 支持外部注入（手工填或 CI 产出）。
 - **零默认成本**：不启用时 state 无 `targets` 键、无契约文件、不加载 `references/multi-target.md`。
-- 事后再启用也可行：`sean targets add <name> android,ios,harmony` 会把已有 task 归入主端，历史与 undo 全部保留。
+- 事后再启用也可行：`python3 scripts/sean_state.py targets add <name> android,ios,harmony` 会把已有 task 归入主端，历史与 undo 全部保留。
 
 完整流程与检查清单见 `references/multi-target.md`。
 
@@ -155,7 +157,7 @@ sean 有固定开销（路由加载 + 状态落盘）。以下情形**直接干�
 | `sean init <project>`                                                       | 初始化项目（conventions.md + onboarding.md）                         |
 | `sean start <name> [desc...]`                                               | 需求定型（四轮交互 + `R-xx` + 门禁）                               |
 | `sean group <name> [--from a,b,c] [--add d] [--all]`                        | 汇总多条需求（R 重编号 + 来源映射）；省略 `--from` 沿用上次清单       |
-| `sean design <name> [--no-prototype]`                                       | 产品方案：方案条目 + 追溯矩阵 + 页面规格 + 假设/自曝弱点；可不出原型 |
+| `sean design <name> [--prototype]`                                          | 产品方案：方案条目 + 追溯矩阵 + 页面规格 + 假设/自曝弱点；默认不出原型 |
 | `sean proto <name> [--record pass\|fail --by 名字]`                         | 原型线：按页面规格绘制 + 评审包 + 人工结论（独立于 `review`）         |
 | `sean plan <name>`                                                          | 生成 TDD 实现计划（含产物推断）                                      |
 | `sean run <name> [N] [--dry-run] [--no-fix] [--lite]`                       | 执行计划                                                             |
@@ -206,9 +208,9 @@ prototype/<name>/          # 可点击高保真原型（纯静态 HTML）
 ## 核心流程：需求可多条，方案与原型都可选
 
 ```
-① 需求（可多条）      ② 汇总           ③ 产品方案（可选）    ④ 原型（可选）    ⑤ 实现
-  sean start            sean group        sean design          sean design      plan → run
-  人签 FROZEN            R 重编号 + 映射   DRAFT → REVIEWED      prototype/       TDD RED→GREEN
+  ① 需求（可多条）      ② 汇总           ③ 产品方案（可选）    ④ 原型（可选）            ⑤ 实现
+  sean start            sean group        sean design          sean design --prototype     plan → run
+  人签 FROZEN            R 重编号 + 映射   DRAFT → REVIEWED      → sean proto 人工走查       TDD RED→GREEN
 ```
 
 | 步          | 谁负责                | 拦住什么                           | 能不能跳过                                 |
@@ -216,7 +218,7 @@ prototype/<name>/          # 可点击高保真原型（纯静态 HTML）
 | ① 需求     | 需求方（签 FROZEN）   | 做错东西                           | 不能——不写需求直接写代码不在 sean 范围内 |
 | ② 汇总     | AI 机械合并           | 多需求编号撞车、矩阵无法定位       | 只有一条需求时不需要                       |
 | ③ 产品方案 | AI 起草 + AI 独立评审 | 拍脑袋实现：字段、状态、边界全靠猜 | **能**，`sean plan` 直接读需求     |
-| ④ 原型     | AI 生成               | 理解偏差                           | **能**，`--no-prototype`           |
+| ④ 原型     | AI 生成 + 人走查      | 理解偏差、原型与页面规格不符       | **能**，默认就不出，要才加 `--prototype` |
 | ⑤ 实现     | AI（TDD + 回归）      | 假绿、回归                         | 不能                                       |
 
 ③④ 是**由你决定要不要的增强，不是关卡**。但一旦选择写方案，它就得能落地：追溯矩阵必须闭合（D5/D6），否则 plan 拆出的 task 与需求对不上，返工成本比不写方案更高。

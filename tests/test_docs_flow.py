@@ -62,9 +62,11 @@ class DocFlowCase(unittest.TestCase):
         self.assertIn("--stage requirement", p)
         self.assertIn("产品方案不是前置条件", p)
 
-    def test_design_offers_no_prototype(self) -> None:
+    def test_design_prototype_is_opt_in(self) -> None:
+        """默认不出原型：原型必须是显式 --prototype 才启用。"""
         d = self.read("references/cmd-design.md")
-        self.assertIn("--no-prototype", d)
+        self.assertIn("--prototype", d)
+        self.assertIn("默认不出原型", d)
         self.assertIn("DRAFT", d)
 
     def test_group_documented(self) -> None:

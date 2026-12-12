@@ -1,12 +1,15 @@
-# `sean design <name> [--no-prototype]`
+# `sean design <name> [--prototype]`
 
-把**已冻结的需求**变成**能点的原型 + 可追溯的方案**。
+把**已冻结的需求**变成**可追溯的方案**；需要时再把方案变成**能点的原型**。
 
-产出四样东西，缺一不可：
-1. `docs/specs/<date>-<name>.md` — 方案条目 `S-xx` + 追溯矩阵 + **页面规格** + 设计 token
-2. `prototype/<name>/*.html` — 可点击高保真原型（双击就能开）
-3. 一条**黄金路径**：从入口能一路点到尾，不是只能切四态
-4. 门禁结论 — `sean_gate.py --stage design` 通过（D1~D11）
+**默认不出原型**：只出文档，不画 HTML。拍板方向靠的是追溯矩阵和页面规格，原型是规格的下游消费者；要不要画是一次独立决定，不该被"跑 design 就顺带生成一堆 HTML"绑定。
+
+| 调用 | 产出 | 门禁 |
+|---|---|---|
+| `sean design <name>`（默认） | 方案文档：`S-xx` + 追溯矩阵 + **页面规格** + 设计 token | D1~D6 为 error；D7/D8 降为 warn；D9~D11 跳过；D12 只判「清单 ↔ 规格」，不查原型文件 |
+| `sean design <name> --prototype` | 上述方案 + `prototype/<name>/*.html`（双击就能开） | 全量 D1~D15 |
+
+两种调用都要有一条**黄金路径**（从入口能一路点到尾，不是只能切四态），区别只是写进页面规格还是真做成页面。
 
 ---
 
@@ -130,23 +133,30 @@ python3 <sean-root>/scripts/sean_gate.py <name> --stage requirement
    `index → login → question-banks → practice（点选项→出现解析→下一题）→ 返回列表`。
    只做「状态演示」按钮切换的页面，不算可点击原型。
 
-   > **`--no-prototype`**：只要文档方案、不要原型时使用。gate 的 D7（原型链接）与 D8（页面规格）
-   > 从 error 降为 warn，D9-D12（厚度 / 交互 / 黄金路径 / 清单一致）整个跳过。
-   > 原型本来就是可选项，由你决定要不要。但没有原型时，页面规格是唯一能约束实现的东西。
+   > **原型默认不画**。要画就加 `--prototype`，gate 才启用 D7（原型链接）与 D9~D11
+   > （厚度 / 数据密度 / 交互绑定），D12 也会额外核对原型文件是否存在。
+   > 不画原型时这几项都不判，但页面规格仍是唯一能约束实现的东西——D8 降为 warn 不等于可以省，
+   > 省掉它等于让实现方自由发挥，这个风险要你自己认。
+   > **D12 的「页面清单 ↔ 页面规格」比对不受开关影响**：两者都在文档里，写没写与画不画原型无关。
+
 
 9. **落盘**：`docs/specs/<date>-<name>.md`，模板 `templates/spec.md`。
 
-10. **门禁自检（必跑，含原型）**：
+10. **门禁自检（必跑，参数与上一步一致）**：
   ```bash
-  python3 <sean-root>/scripts/sean_gate.py <name> --stage design
+  python3 <sean-root>/scripts/sean_gate.py <name> --stage design                # 默认：不出原型
+  python3 <sean-root>/scripts/sean_gate.py <name> --stage design --prototype    # 画了原型才加
   ```
 
   > 评审者会用 `--text-only` 跳过原型（方案评审只判文本）；你自检**不要**带这个开关，
-  > 否则 D9~D12 能拦的骨架页会漏到人工走查那一步。
+  > 否则 D9~D12 能拦的骨架页会漏到人工评审那一步。
+  > 反过来更常见：**画了原型却忘了加 `--prototype`**，门禁对原型睁一只眼，自检等于没做。
   - `FAIL` → 按 D1~D15 逐条修，**不得进入 review**。
   - 常见失败：`D5` 某条 R 没方案、`D8` 缺页面规格、`D9` 原型太薄、`D12` 清单有页无规格。
 
-11. **输出**：方案路径（头部保持 `状态：DRAFT`）+ 原型入口 `prototype/<name>/index.html` + 门禁结论 + 下一步 `sean review <name> --design`（文本评审）→ `sean proto <name>`（原型走查）。
+11. **输出**：方案路径（头部保持 `状态：DRAFT`）+ 门禁结论 + 下一步。
+   画了原型则附入口 `prototype/<name>/index.html` 并接 `sean proto <name>`（原型评审）；
+   文本评审 `sean review <name> --design` 与原型评审是对等下游，互不阻塞。
 
     **不要自己把状态改成 `REVIEWED`**——它属于评审者。流水线：方案 `DRAFT` → 独立评审 → `REVIEWED` 即交付。
 方案不是必选项，但既然写了，追溯矩阵就得闭合——`plan` 敢照着它拆任务，全靠这一点。
@@ -177,7 +187,7 @@ python3 <sean-root>/scripts/sean_gate.py <name> --stage requirement
 >
 > D12 是唯一能抓「声称有而实际没有」的项。实测教训：某方案自称「32 个页面规格」，实际只有 29 个，3 个 P0 页面无规格却被追溯矩阵引用为已覆盖——人眼数不出来，索引一对就现形。
 
-**D12~D15 是新增项。** 存量方案重跑 gate 可能因此转 FAIL，多数原因是「页面清单登记了页但没写规格」——这正是它要抓的，按规定回补，不要调低门禁。不需要原型时用 `--no-prototype`：D7/D8 降为 warn，D9-D12 跳过。
+**D12~D15 是新增项。** 存量方案重跑 gate 可能因此转 FAIL，多数原因是「页面清单登记了页但没写规格」——这正是它要抓的，按规定回补，不要调低门禁。不画原型（默认）时：D7/D8 降为 warn，D9~D11 跳过，D12 仍判「清单 ↔ 规格」。
 
 ---
 
