@@ -31,9 +31,9 @@ design 阶段追加（方案 + 原型）:
   D5  每条 R 被覆盖           D6  矩阵无悬空引用
   D7  可点击原型存在          D8  页面规格含字段/动作
   D9  原型有效行数 ≥150（仅 --prototype 时判）       D10 原型有数据密度
-  D11 原型交互绑定 ≥2         D12 页面清单/页面规格/原型文件三向一致
-  D13 自曝弱点可指认影响      D14 假设有阻塞范围、开放问题有默认值
-  D15 契约层无模糊表述
+  D11 原型交互绑定 ≥2         D12 页面清单/页面规格/原型文件三向一致（缺清单节即 error）
+  D13 自曝弱点可指认影响      D14 假设有阻塞范围、开放问题有默认值（缺节即 error）
+  D15 契约层无模糊表述        D16 状态不得自签（REVIEWED 必须有评审报告）
 
 design-review 阶段追加（方案评审报告）:
   V1  报告存在非空            V2  评审对象是当前方案（防过期）
@@ -60,7 +60,6 @@ FROZEN_AT_RE = re.compile(r"^[ \t]*>[ \t]*\*\*定型时间\*\*[ \t]*[：:][ \t]*
 
 RID_RE = re.compile(r"\bR-(\d{1,3})\b")
 RID_STRICT_RE = re.compile(r"^R-(\d{2})$")
-RID_PLAIN_RE = re.compile(r"\bR-\d{2}\b")
 SID_RE = re.compile(r"\bS-(\d{1,3})\b")
 
 VERIFIABLE_RE = re.compile(r"→\s*verifiable\s*by\s*\S", re.I)
@@ -624,6 +623,11 @@ def check_design(root: Path, feature: str, spec_path: Path | None,
     # 写了规格却没登记、登记的原型文件不存在——三种都让下游照着空气出稿。
     page_idx = find_section_exact(sections, ("页面清单", "pages", "page index"))
     page_specs = find_section_exact(sections, ("页面规格", "page specs", "page spec"))
+    # 清单节是比对的锚点：缺了它，下面两个集合都是空集，D12 静默通过。
+    # 「删掉一节 = 关掉一道门禁」是最隐蔽的绕过方式，必须把缺节本身判掉。
+    if page_idx is None:
+        err("D12", "缺「页面清单」节：它是三向一致比对的锚点，删掉不等于没有页面。"
+                   "确实没有独立页面时也要保留本节，写明「无独立页面」及理由。")
     declared = {m.group(0).lower() for m in PROTO_REF_RE.finditer(page_idx or "")}
     specced = {m.group(0).lower() for m in PROTO_REF_RE.finditer(page_specs or "")}
     result["pages"] = {
@@ -664,9 +668,12 @@ def check_design(root: Path, feature: str, spec_path: Path | None,
                 break
 
     # D14 假设要有阻塞范围，开放问题要有建议默认值
+    # 缺节判 error 而非 warn：评审能否复现，全靠这两节把「AI 猜的」和「人能定的」
+    # 分别固定下来。缺了它们，评审会把 AI 的猜测当结论、把待定项当既成事实。
     asm_block = find_section_exact(sections, ("假设", "assumptions"))
     if asm_block is None:
-        warn("D14", "缺「假设」节：AI 自己拍板的决定不写下来，评审无法判断它们该不该被推翻。")
+        err("D14", "缺「假设」节：AI 自己拍板的决定不写下来，评审无法判断它们该不该被推翻。"
+                   "没有假设时也要保留本节并写明「无」。")
     else:
         for cells in table_rows(asm_block):
             if not any(IMPACT_ID_RE.search(c) for c in cells[1:]):
@@ -675,7 +682,8 @@ def check_design(root: Path, feature: str, spec_path: Path | None,
                 break
     open_block = find_section_exact(sections, ("开放问题", "open questions", "待定问题"))
     if open_block is None:
-        warn("D14", "缺「开放问题」节：只有人能定的决策没列出来，评审会把它们当既成事实。")
+        err("D14", "缺「开放问题」节：只有人能定的决策没列出来，评审会把它们当既成事实。"
+                   "没有待定项时也要保留本节并写明「无」。")
     else:
         for cells in table_rows(open_block):
             if len(cells) < 4 or cells[2].strip().lower() in PLACEHOLDER_VALUES:
@@ -697,6 +705,16 @@ def check_design(root: Path, feature: str, spec_path: Path | None,
     if vague_hits:
         warn("D15", f"{len(vague_hits)} 处模糊表述（评审无法判定，AI 会自行脑补）："
                     f"{'；'.join(vague_hits[:3])}{' …' if len(vague_hits) > 3 else ''}")
+
+    # D16 状态不得自签：REVIEWED 的合法来源只有 `sean review --design`，而它必然
+    # 留下评审报告。状态是 REVIEWED 却找不到报告，只能是作者自己改的。
+    status_hit = SPEC_STATUS_RE.search(text)
+    spec_status = status_hit.group(1).upper() if status_hit else None
+    result["spec_status"] = spec_status
+    if spec_status == "REVIEWED" and locate_design_review(root, feature) is None:
+        err("D16", "方案状态为 `REVIEWED` 但未找到评审报告"
+                   "（`docs/reviews/*-<feature>-design-review.md`）——"
+                   "`REVIEWED` 只能由 `sean review --design` 产生，AI 不得自己写。")
 
     result["verdict"] = "FAIL" if errors else ("WARN" if warnings else "PASS")
     return result

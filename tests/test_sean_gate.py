@@ -324,6 +324,22 @@ GOOD_SPEC = """\
 """
 
 
+def drop_sections(spec: str, *names: str) -> str:
+    """删掉指定的 `##` 节，保留其余各节。
+
+    用 `split("## X")[0]` 截取会把 X 之后的节一并砍掉，
+    于是测试失败的原因可能来自完全不相关的门禁（例如假定 D14 缺节只 warn）。
+    """
+    kept: list[str] = []
+    skipping = False
+    for line in spec.splitlines():
+        if line.startswith("## "):
+            skipping = line[3:].strip() in names
+        if not skipping:
+            kept.append(line)
+    return "\n".join(kept) + "\n"
+
+
 def make_thick_page(title: str = "登录", rows: int = 6, bindings: int = 2,
                     inputs: int = 0, fill: int = 140) -> str:
     """生成一页够厚的原型：用于验证 D9/D10/D11 的合格线。"""
@@ -382,14 +398,15 @@ class TestDesign(GateCase):
 
     def test_no_prototype_is_allowed(self):
         """原型是可选项：不出原型时缺原型/缺页面规格降级为 warn，不阻断。"""
-        spec = GOOD_SPEC.split("## 页面规格")[0]
+        spec = drop_sections(GOOD_SPEC, "页面规格")
         res = self.seed(spec=spec, with_proto=False, allow_no_proto=True)
-        self.assertNotEqual(res["verdict"], "FAIL", self.codes(res))
         self.assertIn("D8", [w["code"] for w in res["warnings"]])
+        self.assertNotIn("D8", [e["code"] for e in res["errors"]])
+        self.assertNotEqual(res["verdict"], "FAIL", self.codes(res))
 
     def test_missing_page_spec_is_error(self):
         """缺「页面规格」节：原型只能靠猜。"""
-        spec = GOOD_SPEC.split("## 页面规格")[0]
+        spec = drop_sections(GOOD_SPEC, "页面规格")
         res = self.seed(spec=spec)
         self.assertIn("D8", self.codes(res))
 
@@ -428,12 +445,64 @@ class TestDesign(GateCase):
         res = self.seed(spec=spec, with_proto=False, allow_no_proto=True)
         self.assertIn("D12", self.codes(res))
 
+    def test_missing_page_list_is_error(self):
+        """删掉「页面清单」节不能关掉 D12：锚点缺失本身就是缺陷。"""
+        spec = drop_sections(GOOD_SPEC, "页面清单")
+        res = self.seed(spec=spec)
+        self.assertIn("D12", [e["code"] for e in res["errors"]])
+
+    def test_missing_assumptions_is_error(self):
+        """缺「假设」节是 error：AI 拍板的决定不写下来，评审无从推翻。"""
+        spec = drop_sections(GOOD_SPEC, "假设")
+        res = self.seed(spec=spec)
+        self.assertIn("D14", [e["code"] for e in res["errors"]])
+
+    def test_missing_open_questions_is_error(self):
+        """缺「开放问题」节是 error：待定项会被当成既成事实。"""
+        spec = drop_sections(GOOD_SPEC, "开放问题")
+        res = self.seed(spec=spec)
+        self.assertIn("D14", [e["code"] for e in res["errors"]])
+
     def test_missing_weak_points_is_warn(self):
         """缺自曝弱点节只能告警：不写不罚，写了就必须写对。"""
-        spec = GOOD_SPEC.split("## 最可能错的地方")[0]
+        spec = drop_sections(GOOD_SPEC, "最可能错的地方")
         res = self.seed(spec=spec)
         self.assertIn("D13", self.codes(res))
         self.assertEqual(res["verdict"], "WARN")
+
+    def review_seed(self, spec: str, with_review: bool) -> dict:
+        """seed 一份方案，可选地同时落一份评审报告（用于 D16 的因果对照）。"""
+        (self.root / "docs" / "requirements" / "2026-12-10-demo.md").write_text(
+            make_doc(), encoding="utf-8")
+        spec_p = self.root / "docs" / "specs" / "2026-12-10-demo.md"
+        spec_p.parent.mkdir(parents=True, exist_ok=True)
+        spec_p.write_text(spec, encoding="utf-8")
+        pd = self.root / "prototype" / "demo"
+        pd.mkdir(parents=True, exist_ok=True)
+        (pd / "login.html").write_text(make_thick_page(), encoding="utf-8")
+        (pd / "grades.html").write_text(make_thick_page("成绩"), encoding="utf-8")
+        if with_review:
+            rp = self.root / "docs" / "reviews" / "2026-12-10-demo-design-review.md"
+            rp.parent.mkdir(parents=True, exist_ok=True)
+            rp.write_text(GOOD_REVIEW, encoding="utf-8")
+        return sean_gate.run_stage(self.root, "demo", "design", allow_no_prototype=False)
+
+    def test_reviewed_without_review_report_is_error(self):
+        """状态自签：写了 REVIEWED 却没有评审报告，只能是作者自己改的。"""
+        res = self.review_seed(GOOD_SPEC.replace("**状态**：DRAFT", "**状态**：REVIEWED"),
+                               with_review=False)
+        self.assertIn("D16", [e["code"] for e in res["errors"]])
+
+    def test_reviewed_with_review_report_passes(self):
+        """有评审报告时 REVIEWED 合法——D16 拦的是「无来源的状态」。"""
+        res = self.review_seed(GOOD_SPEC.replace("**状态**：DRAFT", "**状态**：REVIEWED"),
+                               with_review=True)
+        self.assertNotIn("D16", self.codes(res))
+
+    def test_draft_without_review_report_passes(self):
+        """DRAFT 阶段没有评审报告是正常态，不该报 D16。"""
+        res = self.review_seed(GOOD_SPEC, with_review=False)
+        self.assertNotIn("D16", self.codes(res))
 
     def test_weak_point_without_impact_is_error(self):
         """弱点不指认受影响编号，就是凑数。"""

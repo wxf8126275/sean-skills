@@ -76,5 +76,23 @@ class DocFlowCase(unittest.TestCase):
         self.assertIn("生成物", g)
 
 
+    def test_spec_template_has_no_orphan_sections(self) -> None:
+        """模板里的每一节都必须有消费者（gate / reference / 下游命令）。
+
+        「已知缺口」「交互约束」曾长期存在于模板却无人读取：AI 老老实实填满，
+        读者以为它们是规格的一部分。零消费者的节不是无害的，它会制造假的完整性。
+        """
+        spec = self.read("templates/spec.md")
+        consumers = "\n".join(
+            [self.read(p) for p in
+             ["SKILL.md", "references/cmd-design.md", "references/cmd-plan.md",
+              "references/cmd-review.md", "references/cmd-proto.md", "references/cmd-change.md"]]
+            + [p.read_text(encoding="utf-8") for p in (ROOT / "scripts").glob("*.py")])
+        headings = re.findall(r"^## (.+)$", spec, re.M)
+        self.assertTrue(headings, "模板里没有 ## 节")
+        for h in headings:
+            self.assertIn(h, consumers, f"模板节「{h}」在 SKILL/references/scripts 中无任何消费者")
+
+
 if __name__ == "__main__":
     unittest.main()
