@@ -70,6 +70,45 @@ class TestRestoreListPatch(unittest.TestCase):
         self.assertEqual(result, [{"id": 1, "status": "done"}])
 
 
+class TestAddItem(unittest.TestCase):
+    """add-task / add-bug 的幂等性：同 id 再 add 必须是更新。"""
+
+    def store(self, tmp: str) -> "sean_state.Store":
+        store = sean_state.Store(Path(tmp))
+        store.ensure()
+        state = store.load_state()
+        store.save_feature("demo", sean_state.new_feature("demo"), state)
+        return store
+
+    def test_same_id_updates_instead_of_appending(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = self.store(tmp)
+            sean_state._add_item(store, "demo", "tasks",
+                                 '{"id": "T001", "name": "a", "status": "pending"}', "T")
+            sean_state._add_item(store, "demo", "tasks",
+                                 '{"id": "T001", "name": "a", "status": "done"}', "T")
+            tasks = store.load_feature("demo")["tasks"]
+            self.assertEqual(len(tasks), 1, "同 id 不应产生两条记录")
+            self.assertEqual(tasks[0]["status"], "done", "第二次 add 应覆盖为最新内容")
+
+    def test_distinct_id_appends(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = self.store(tmp)
+            sean_state._add_item(store, "demo", "tasks",
+                                 '{"id": "T001", "name": "a", "status": "pending"}', "T")
+            sean_state._add_item(store, "demo", "tasks",
+                                 '{"id": "T002", "name": "b", "status": "pending"}', "T")
+            self.assertEqual(len(store.load_feature("demo")["tasks"]), 2)
+
+    def test_auto_id_uses_next_available(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = self.store(tmp)
+            sean_state._add_item(store, "demo", "tasks", '{"name": "a"}', "T")
+            sean_state._add_item(store, "demo", "tasks", '{"name": "b"}', "T")
+            ids = [t["id"] for t in store.load_feature("demo")["tasks"]]
+            self.assertEqual(ids, ["T001", "T002"])
+
+
 class TestUndoEndToEnd(unittest.TestCase):
     @staticmethod
     def _args(**kw):

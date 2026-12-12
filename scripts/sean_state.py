@@ -719,9 +719,19 @@ def _add_item(store: Store, name: str, key: str, payload: str, id_prefix: str) -
         item = json.loads(payload)
     except json.JSONDecodeError as exc:
         fail(f"--json 解析失败: {exc}")
-    if "id" not in item:
-        item["id"] = f"{id_prefix}{len(items) + 1:03d}"
+    item_id = item.get("id")
+    if item_id is None:
+        item_id = f"{id_prefix}{len(items) + 1:03d}"
+        item["id"] = item_id
     item.setdefault("created_at", now_iso())
+    # 同 id 再 add = 更新，不是追加。否则重复执行同一条 add-task 会在 tasks 里
+    # 留下两份 id 相同的记录，后续 task-status / run 按 id 查找时会命中错的那条。
+    for index, existing in enumerate(items):
+        if str(existing.get("id")) == str(item_id):
+            items[index] = item
+            store.save_feature(name, feature, state)
+            info(f"{key[:-1]} {item['id']} updated ({summary_line(name, state['features'][name])})")
+            return
     items.append(item)
     store.save_feature(name, feature, state)
     info(f"{key[:-1]} {item['id']} added ({summary_line(name, state['features'][name])})")
