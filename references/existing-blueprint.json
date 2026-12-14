@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "name": "prices",
+  "title": "修复价格合计",
+  "type": "cli",
+  "profile": "existing",
+  "summary": "在已有命令行工具中按金额求和，保留现有输入格式。",
+  "goals": ["正确计算合计金额"],
+  "roles": [{"id": "user", "name": "使用者", "description": "计算总价"}],
+  "pages": [{"id": "cli", "name": "命令行", "purpose": "输入金额并读取总价", "roles": ["user"]}],
+  "flows": [{"id": "total", "name": "求和", "actor": "user", "page": "cli", "steps": ["输入多个金额", "查看总价"], "acceptance": "显示金额之和"}],
+  "data": {"entities": []},
+  "scope": {"in": ["修正合计函数并补回归测试"], "out": ["货币转换"]},
+  "acceptance": [{"id": "A1", "flow": "total", "given": "金额为 3 和 4", "when": "计算总价", "then": "返回 7"}],
+  "delivery": {
+    "start_command": "python3 -m src.prices 3 4",
+    "artifacts": ["src/prices.py", "tests/test_total.py"],
+    "checks": [{"cmd": ["python3", "-m", "unittest", "discover", "-s", "tests"], "cases": ["A1"], "success": "Ran 1 test"}]
+  }
+}

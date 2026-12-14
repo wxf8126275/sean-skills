@@ -1,0 +1,136 @@
+{
+  "schema_version": 1,
+  "type": "web",
+  "profile": "web-fullstack",
+  "name": "pet-booking",
+  "title": "爪印预约簿",
+  "summary": "登记宠物护理预约，查看门店处理进度。",
+  "goals": [
+    "宠物主人提交预约",
+    "店员确认后，主人能看到结果"
+  ],
+  "roles": [
+    {
+      "id": "owner",
+      "name": "宠物主人",
+      "description": "登记并查看预约"
+    },
+    {
+      "id": "staff",
+      "name": "门店管理员",
+      "description": "确认预约"
+    }
+  ],
+  "pages": [
+    {
+      "id": "booking",
+      "name": "预约登记",
+      "purpose": "登记并查看状态",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "id": "desk",
+      "name": "门店处理",
+      "purpose": "处理待确认记录",
+      "roles": [
+        "staff"
+      ]
+    }
+  ],
+  "flows": [
+    {
+      "id": "request",
+      "name": "发起预约",
+      "actor": "owner",
+      "page": "booking",
+      "steps": [
+        "填写宠物昵称和到店日期",
+        "提交预约",
+        "查看状态"
+      ],
+      "acceptance": "新预约显示为待确认，门店处理后显示为已确认"
+    },
+    {
+      "id": "confirm",
+      "name": "确认预约",
+      "actor": "staff",
+      "page": "desk",
+      "steps": [
+        "查看待确认的预约",
+        "确认到店时间"
+      ],
+      "acceptance": "确认状态持久化"
+    }
+  ],
+  "data": {
+    "entities": [
+      {
+        "name": "booking",
+        "label": "预约",
+        "fields": [
+          {
+            "name": "pet_name",
+            "label": "宠物昵称",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "visit_date",
+            "label": "到店日期",
+            "type": "date",
+            "required": true
+          },
+          {
+            "name": "confirmed",
+            "label": "已确认",
+            "type": "boolean",
+            "required": true
+          }
+        ]
+      }
+    ]
+  },
+  "scope": {
+    "in": [
+      "同一设备上的登记和门店处理，使用共享数据"
+    ],
+    "out": [
+      "独立账号与权限隔离",
+      "对外发布、在线支付和短信通知"
+    ]
+  },
+  "acceptance": [
+    {
+      "id": "A1",
+      "flow": "request",
+      "given": "预约登记页",
+      "when": "提交宠物昵称和日期",
+      "then": "显示待确认的预约"
+    },
+    {
+      "id": "A2",
+      "flow": "confirm",
+      "given": "门店有待确认的预约",
+      "when": "管理员点击确认",
+      "then": "预约变为已确认"
+    },
+    {
+      "id": "A3",
+      "flow": "request",
+      "given": "门店已经确认",
+      "when": "重新打开预约登记",
+      "then": "主人看见已确认状态"
+    }
+  ],
+  "delivery": {
+    "start_command": "python3 -m app.server --port 8000",
+    "health_url": "/healthz",
+    "artifacts": [
+      "README.md",
+      "app/",
+      "tests/"
+    ]
+  }
+}

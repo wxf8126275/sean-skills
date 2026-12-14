@@ -1,0 +1,6 @@
+docs/.sean/
+*.apk
+*.jks
+*.p12
+*.class
+__pycache__/

@@ -1,243 +1,49 @@
-# sean 工作流详解
+# Sean 6.0 工作流程
 
-> v5 说明：precise 流程定义在 `references/cmd-*.md`，本文是概览。状态读写一律通过 `scripts/sean_state.py`。
+在 AI 编程助手中输入 `sean build "需求"`。系统根据目标目录和已有状态决定从哪里开始。
 
-## 需求阶段：`sean start`
-
-### 交互模式
-
-未提供描述时，一次问完 3 个问题（不要逐条往返）：
-
-```
-? 这个功能解决什么问题？（一句话）
-? 关键行为是什么？（逗号分隔）
-? 验收标准是什么？（逗号分隔）
-```
-
-### 产出的需求文档
-
-模板：`templates/requirement.md`
-
-```markdown
-# 需求：comments
-
-## Problem
-用户需要在文档中添加评论
-
-## Behaviors
-- 在文档下方显示评论输入框
-- 提交评论后实时显示
-
-## Acceptance Criteria
-- 能成功提交评论 → verifiable by test
-- 评论显示在文档下方 → verifiable by demo
-- 空评论提交被拒绝 → verifiable by test
-
-## Context
-- Tech stack: NestJS + Postgres
-- Related features: documents
-- Constraints: 实时性 <1s
-- Non-goals: 不做评论点赞、不做嵌套回复
+```mermaid
+flowchart TD
+    A[描述需求] --> B{只读识别目标}
+    B -->|空目录| C[整理范围和验收场景]
+    B -->|已有普通仓库| D[接入方案含原测试和交付文件]
+    B -->|已有蓝图| E[恢复当前阶段]
+    B -->|仅咨询| R[报告分析结果]
+    C --> F[审核方案]
+    D --> F
+    F -->|新项目或改版| G[走查原型]
+    F -->|已有仓库常规修改| H[按依赖拆分任务]
+    G --> H
+    H --> I[分批测试和开发]
+    I --> J[代码评审与项目验收]
+    J -->|失败| I
+    J -->|通过| K[打包与交接]
+    K -->|继续调整| E
+    E -->|新反馈| L[保存快照并评估变更]
+    L -->|范围变化| F
+    L -->|布局变化| G
+    L -->|小修复| I
+    E -->|暂停后继续| M[回到原待审稿或进行中的任务]
 ```
 
-`Non-goals` 是防范围蔓延的依据，不要省。
+## 每个阶段能看到什么
 
----
+| 阶段 | 结果 | 下一步 |
+|---|---|---|
+| 分析 | 原工程架构、测试线索或新建技术栈选择 | 需求有重大歧义时集中确认 |
+| 方案 | `docs/project/blueprint.md`，包含目标、边界、角色、流程、数据、验收、交付范围 | 明确回复「方案通过」或直接给意见 |
+| 原型 | `prototype/<name>/index.html` 和可点击的操作路径 | 体验后回复「原型通过」或给出反馈 |
+| 开发 | `docs/project/implementation.md` 展示分批任务，按流程 ID 记录真实的失败与通过结果 | `sean build "查看进度"` 或继续开发 |
+| 验收 | Web 的浏览器场景、Android 的 JVM 测试和 APK，或已接入仓库的原有测试 | 失败后修复并重跑，严格模式在验收通过后另审交付 |
+| 交付 | `docs/.sean/delivery.zip`、启动说明、测试证据、交接和限制 | 继续用 `sean build "修改意见"` |
 
-## 计划阶段：`sean plan`
+默认按版本确认方案和适用的原型。`--strict` 另确认技术计划与交付。`--auto` 省略常规停顿，首次接入、接入验收与清单变化、已保护场景的改写或删除仍需明确确认。当前版本改变后必须按模式重新检查，单说「继续」不会批准待审稿。
 
-### 拆解原则
+## 接入与迭代
 
-1. **按架构层级**：schema → service → controller → permissions → integration → frontend
-2. **按依赖顺序**：前置任务先完成
-3. **粒度均匀**：每个 task 预期 1-5 个测试
-4. **独立可验证**：每个 task 完成后有明确通过/失败
+普通仓库先只读识别，保留原结构。在获得修改请求后，AI 汇总原有行为、期望结果、需要修改的文件和真实测试，形成接入稿。运行测试前核对命令及其输出成功标记。首次接入需要用户确认，常规维护可直接进入开发。接入仓库仅按清单快照和交付，原仓库的依赖、测试数据及运行环境需单独保留。
 
-### 产出的计划文档
-
-模板：`templates/plan.md`
-
-```markdown
-# Plan: comments
-
-## Task Summary
-| # | Task | Depends On | Complexity | Parallel Safe |
-|---|------|-----------|------------|---------------|
-| 1 | schema  | — | low    | no |
-| 2 | service | 1 | medium | yes |
-
-## Artifact Inference
-| Type | Path | Inferred From |
-|------|------|---------------|
-| database | `migrations/001_comments.sql` | Behavior "评论需持久化" |
-
-## Task Details
-
-### Task 1: schema
-- **Creates**: `src/comment/comment.entity.ts`
-- **Test**: `tests/comment/entity.spec.ts`
-- **Acceptance**: 表结构与字段类型符合需求
-- **Steps**: 写失败测试 → RED → 写 entity → GREEN
-```
-
-**plan 是索引，不是实现**：不要塞大段伪代码或实现片段，否则后续 `sean run` 读它的成本变高。
-
----
-
-## 执行阶段：`sean run`
-
-### TDD 严格顺序
-
-```
-RED → GREEN → REFACTOR
-  ↑                │
-  └────────────────┘
-```
-
-**绝对不允许**：
-- 先写实现再写测试
-- 修改测试以匹配实现
-- 跳过 RED 直接写 GREEN
-
-### 上下文加载（v5 变更）
-
-旧版要求"读所有 files_modify"，这会把整个 feature 的代码重复读进上下文。v5 改为：
-
-- 只读本 task 要改的函数/类所在区域（先 `grep -n` 定位，再 `offset+limit`）
-- 同会话已读内容直接复用
-- `conventions.md` 每会话读一次即缓存
-
-### 修复循环（v5 变更）
-
-```
-测试失败
-  → 只读首个 failure 的尾部 30 行（不是完整输出）
-  → 分析根因（类型不匹配？逻辑错误？边界未处理？）
-  → 定向读相关源码片段
-  → 修改实现（绝不改测试）
-  → 重跑测试
-  → 最多 3 轮；根因未变则早停
-  → 仍红 → 标记 failed，等 sean fix 或 sean undo
-```
-
-### 验证（v5 变更）
-
-- 单 task：RED 一次 + GREEN 一次。**不再要求**"重新从零启动进程再跑一遍"。
-- 整体：全部 task 完成后跑**一次** feature 级回归。
-
-旧版每个 task 要跑 3 次（RED / GREEN / fresh re-run）+ 一次全量回归，2/3 是重复验证。
-
-### 报告格式
-
-每个 task 一份报告，**≤15 行**（`templates/test-report.md`）：
-
-```markdown
-# Test Report: Task 1 — schema
-
-> **Status**: PASS
-
-## Result
-| Metric | Count |
-|--------|-------|
-| ✅ Passed | 3 |
-| ❌ Failed | 0 |
-| 🔧 Auto-fixed | 0 |
-
-## RED Phase
-`AttributeError: Comment has no attribute 'table'`
-
-## GREEN Phase
-`3 passed in 0.42s`
-
-## Verdict
-**PASS** — 表结构与字段类型符合需求
-```
-
----
-
-## 轻量模式：`--lite`
-
-跳过 artifacts catalog、review 五维评估、findings、完整 handoff，只保留 TDD 闭环 + 单次回归 + state 落盘 + 一行 handoff。
-
-适用：内部工具、脚手架、试验性 feature。
-不适用：需要跨 Agent 接力交付的功能。
-
----
-
-## 失败恢复
-
-### 场景 1：单个测试失败
-
-```bash
-sean run comments
-# ... Task 3 测试失败 ...
-# 自动修复中... 1/3
-# 自动修复中... 2/3
-# 修复成功，继续
-```
-
-### 场景 2：需要手动介入
-
-```bash
-sean run comments --no-fix
-# ... Task 3 测试失败 ...
-# 已暂停。手动修复后运行：
-#   sean task comments 3
-```
-
-### 场景 3：撤销重做
-
-```bash
-sean run comments
-# ... 跑完但结果不如预期 ...
-sean undo comments              # 回退 state（一条 patch 即可）
-sean undo comments 1 --with-files  # 同时删除新建文件、git 还原修改
-sean run comments --dry-run
-sean run comments
-```
-
-### 场景 4：从失败处继续
-
-```bash
-sean run comments
-# ... Task 5 连续失败 ...
-sean undo comments 1   # 撤销 Task 5
-sean plan comments     # 调整计划
-sean run comments 5    # 从 Task 5 继续
-```
-
-### 场景 5：状态与报告脱钩
-
-```bash
-# 进程被杀、state 与测试报告不一致
-sean sync comments     # 从 test-reports 重建 task 状态
-```
-
----
-
-## 成本控制
-
-一个 feature 的完整流程涉及 8+ 次命令调用。以下做法能显著降低消耗：
-
-1. **一个 feature 一次会话**，不要串多个 feature。
-2. **优先 `sean task <name> N`**，而非 `sean run` 全量跑。
-3. **并行只在长任务开**：每个子智能体都要重建上下文，短期 task 并行净亏。
-4. **小需求用 `--lite`**。
-5. **验收时看 payload，不看过程**：`sean_state.py get <feature>` 一行摘要足够判断进度。
-
----
-
-## 多项目工作
-
-```bash
-# 项目 A
-cd ~/repos/docmost
-sean list
-
-# 项目 B
-cd ~/repos/stock-analysis
-sean switch performance
-sean status performance
-```
-
-每个项目的 `docs/.sean/` 独立，互不影响。
+- 修复缺陷先复现。小改动沿用有效确认，调整业务规则时重新核对方案和验收范围。
+- 变更前保存受管文件。用 `sean build "查看历史"` 选择快照或方案版本。回退先预览，再明确确认。执行前再次备份，保留新增文件，恢复后重新测试。
+- 本机状态丢失时，查询只展示可用资料。继续时按完整工程或可验证的纯方案稿恢复，审批、测试、私有变更记录不会从交付包中继承。原有项目缺文件时保留现场，不重建源码。
+- 交付产物以当前验收指纹为准。Android 调试包的真机体验需独立验证。部署、上架、迁移和真实数据恢复均需核对单独授权。

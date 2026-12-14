@@ -1,0 +1,103 @@
+{
+  "schema_version": 1,
+  "type": "app",
+  "profile": "android-java",
+  "name": "android-todo",
+  "title": "每日清单",
+  "summary": "记录要做的事，标记完成，随时回看。",
+  "goals": [
+    "管理个人待办事项，保留完成状态"
+  ],
+  "roles": [
+    {
+      "id": "owner",
+      "name": "使用者",
+      "description": "管理自己的清单"
+    }
+  ],
+  "pages": [
+    {
+      "id": "home",
+      "name": "我的清单",
+      "purpose": "添加和管理待办",
+      "roles": [
+        "owner"
+      ]
+    }
+  ],
+  "flows": [
+    {
+      "id": "tasks",
+      "name": "处理待办",
+      "actor": "owner",
+      "page": "home",
+      "steps": [
+        "输入待办事项",
+        "保存后标记完成",
+        "重新打开本地清单或移除记录"
+      ],
+      "acceptance": "状态在刷新后保持，移除的事项不再出现"
+    }
+  ],
+  "data": {
+    "entities": [
+      {
+        "name": "task",
+        "label": "待办",
+        "fields": [
+          {
+            "name": "title",
+            "label": "事项",
+            "type": "text",
+            "required": true
+          },
+          {
+            "name": "done",
+            "label": "已完成",
+            "type": "boolean",
+            "required": true
+          }
+        ]
+      }
+    ]
+  },
+  "scope": {
+    "in": [
+      "新增、完成、删除、本地保存"
+    ],
+    "out": [
+      "多账号同步",
+      "商店发布"
+    ]
+  },
+  "acceptance": [
+    {
+      "id": "A1",
+      "flow": "tasks",
+      "given": "空清单",
+      "when": "新增未完成的事项",
+      "then": "列表显示新事项且未完成"
+    },
+    {
+      "id": "A2",
+      "flow": "tasks",
+      "given": "有一条待办",
+      "when": "标记完成并重新加载已保存的数据",
+      "then": "事项仍显示为已完成"
+    },
+    {
+      "id": "A3",
+      "flow": "tasks",
+      "given": "已有事项",
+      "when": "删除并重新加载数据",
+      "then": "列表为空"
+    }
+  ],
+  "delivery": {
+    "start_command": "adb install -r app-debug.apk",
+    "artifacts": [
+      "app/",
+      "tests/"
+    ]
+  }
+}

@@ -1,0 +1,74 @@
+# {{TITLE}}
+
+{{SUMMARY}}
+
+## 启动
+
+在工程根目录使用 Python 3.11 或更高版本运行。
+
+```bash
+python3 -m app.server --port 8000
+```
+
+打开 http://127.0.0.1:8000 。数据保存在 `data/app.db`（SQLite），重启不丢。
+
+## 验证
+
+```bash
+python3 tools/check_static.py
+python3 -m unittest discover -s tests -p "test_*.py" -q
+python3 tests/e2e_smoke.py
+python3 tests/browser_check.py
+```
+
+`e2e_smoke.py` 会启动真实服务、通过 HTTP 写入、重启进程确认数据仍在，并检查非法输入被拒绝。`browser_check.py` 使用独立的临时数据，按蓝图顺序运行 `tests/acceptance.js` 的浏览器场景。它需要 Chrome 或 Chromium，可用环境变量 `SEAN_BROWSER` 指定浏览器可执行文件路径。运行网站本身不依赖浏览器自动化工具。
+
+## 继续调整
+
+在加载 Sean 的 AI 宿主中输入 `sean build "修改内容"`，可直接调整功能、改版或修复问题。输入 `sean build` 继续开发，输入 `sean build "查看进度"` 查询状态。修改前保存本地快照，回退前先确认覆盖范围。数据库和密钥需另行备份。
+
+交付包中的 `HANDOFF.md` 列出任务和回归范围，`DELIVERY.md` 记录本次验收结果。
+
+## 恢复开发与打包
+
+如有 `docs/project/workflow.json`，恢复时沿用模式，缺少本地审批历史时重新审核。提示等待确认时，先在 AI 宿主中查看并确认对应版本，再继续。
+
+解压或检出完整工程后，如果已安装 Sean，可将 `SEAN` 设为技能目录并在工程根目录执行以下命令。它会保留已有源码，从蓝图恢复缺失的项目状态，重新验收后生成 `docs/.sean/delivery.zip`。纯方案稿也可恢复为未准备工程；混有不完整源码的工程会被拒绝恢复。本地数据库不随包分发。
+
+```bash
+python3 "$SEAN/scripts/sean_build.py" --resume
+```
+
+## API
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/healthz` | 健康检查 |
+| GET | `/api/meta` | 实体与字段定义 |
+| GET | `/api/<entity>` | 列表 |
+| POST | `/api/<entity>` | 新建（JSON） |
+| GET | `/api/<entity>/<id>` | 详情 |
+| PATCH | `/api/<entity>/<id>` | 局部更新 |
+| DELETE | `/api/<entity>/<id>` | 删除 |
+
+## 目录
+
+```
+app/
+├── server.py        # HTTP 路由与静态文件
+├── db.py            # SQLite 访问与输入校验
+├── schema.py        # 实体定义校验
+├── entities.json    # 由文档蓝图生成，勿手工改
+└── static/          # 无构建步骤的前端
+tests/
+├── test_db.py       # 数据层单测
+├── e2e_smoke.py     # HTTP 与重启后持久化
+├── browser_check.py # 真实浏览器验收
+├── runner.html      # 测试页
+└── acceptance.js    # 对应蓝图的业务断言
+docs/project/blueprint.json   # 项目蓝图（唯一事实源）
+```
+
+## 约定
+
+运行时只用 Python 标准库。变更表结构时，先更新 `docs/project/blueprint.json`，再运行 `python3 "$SEAN/scripts/sean_project.py" render --sync-entities` 更新 `app/entities.json` 和蓝图说明。这个命令不修改数据库，已有数据库的迁移需要单独实现和验证。

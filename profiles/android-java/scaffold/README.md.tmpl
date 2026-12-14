@@ -1,0 +1,29 @@
+# {{TITLE}}
+
+{{SUMMARY}}
+
+## 本地开发
+
+本模板使用原生 Java 和 Android SDK 命令行工具，适用于简单的单模块项目。需要 Python 3.11+、JDK、Android SDK Platform 35 和 Build Tools 35.0.0。用 `ANDROID_HOME` 指定 SDK 目录。
+
+- `python3 tools/android.py test` 运行本地业务测试。
+- `python3 tools/android.py build` 编译、对齐、调试签名并验证 APK，输出到 `docs/.sean/app-debug.apk`。
+- 压缩包根目录也包含已生成的 `app-debug.apk`。仅在获准使用的设备上安装，打开应用，逐项执行蓝图里的场景。
+
+本机调试密钥位于 `docs/.sean/`，不随源码包发送。换机器重建后的签名可能不同。仅用于本地调试，请勿用该密钥发布应用。
+
+## 继续调整
+
+在加载 Sean 的 AI 宿主中输入 `sean build "修改内容"`，可直接调整功能、改版或修复问题。输入 `sean build` 继续开发，输入 `sean build "查看进度"` 查询状态。修改前保存本地快照，回退前先确认覆盖范围。数据库和密钥需另行备份。
+
+交付包中的 `HANDOFF.md` 列出任务和回归范围，`DELIVERY.md` 记录本次验收结果。
+
+## 恢复开发与打包
+
+如有 `docs/project/workflow.json`，恢复时沿用模式，缺少本地审批历史时重新审核。提示等待确认时，先在 AI 宿主中查看并确认对应版本，再继续。
+
+解压或检出完整工程后，如果已安装 Sean，可将 `SEAN` 设为技能目录并在工程根目录执行以下命令。它会保留已有源码，从蓝图恢复缺失的项目状态，重跑 JVM 测试并构建调试包。纯方案稿也可恢复为未准备工程；混有不完整源码的工程会被拒绝恢复。新的交付包位于 `docs/.sean/delivery.zip`，新 APK 位于 `docs/.sean/app-debug.apk`。设备交互需单独验证。
+
+```bash
+python3 "$SEAN/scripts/sean_build.py" --resume
+```

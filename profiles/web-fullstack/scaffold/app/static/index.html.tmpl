@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{TITLE}}</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <h1>{{TITLE}}</h1>
+    <p id="summary">{{SUMMARY}}</p>
+  </header>
+
+  <main>
+    <nav id="tabs" aria-label="数据实体"></nav>
+    <p id="message" role="status" hidden></p>
+
+    <section class="card">
+      <h2 id="form-title">新增记录</h2>
+      <form id="create-form" autocomplete="off"></form>
+    </section>
+
+    <section class="card">
+      <h2>记录</h2>
+      <div class="table-wrap">
+        <table>
+          <thead id="thead"></thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+      <p id="empty" hidden>暂无记录</p>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

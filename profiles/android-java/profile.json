@@ -1,0 +1,44 @@
+{
+  "name": "android-java",
+  "title": "Android 原生 Java",
+  "type": "app",
+  "requires": [
+    "python>=3.11"
+  ],
+  "start_command": "adb install -r app-debug.apk",
+  "verify": [
+    {
+      "id": "unit",
+      "name": "本地 Java 业务用例",
+      "cmd": [
+        "python3",
+        "tools/android.py",
+        "test"
+      ],
+      "required": true,
+      "timeout": 90,
+      "case_marker": "UNIT OK"
+    },
+    {
+      "id": "apk",
+      "name": "构建并验证调试 APK",
+      "cmd": [
+        "python3",
+        "tools/android.py",
+        "build"
+      ],
+      "required": true,
+      "timeout": 180,
+      "success_pattern": "^APK OK "
+    }
+  ],
+  "deliverables": [
+    "README.md",
+    "AGENTS.md",
+    "app/",
+    "tests/",
+    "tools/",
+    "docs/project/blueprint.json",
+    "docs/project/blueprint.md"
+  ]
+}

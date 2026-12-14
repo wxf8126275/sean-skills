@@ -1,0 +1,43 @@
+{
+  "name": "web-fullstack",
+  "title": "Python 标准库全栈 Web",
+  "type": "web",
+  "description": "标准库 HTTP 服务 + SQLite 持久化 + 静态前端，零运行时依赖",
+  "requires": ["python>=3.11"],
+  "start_command": "python3 -m app.server --port 8000",
+  "health_url": "/healthz",
+  "verify": [
+    {
+      "id": "static",
+      "name": "语法与静态检查",
+      "cmd": ["python3", "tools/check_static.py"],
+      "required": true,
+      "timeout": 120
+    },
+    {
+      "id": "unit",
+      "name": "单元与接口测试",
+      "cmd": ["python3", "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py", "-q"],
+      "success_pattern": "Ran [1-9][0-9]* tests? in ",
+      "required": true,
+      "timeout": 180
+    },
+    {
+      "id": "e2e",
+      "name": "真实进程端到端",
+      "cmd": ["python3", "tests/e2e_smoke.py"],
+      "success_pattern": "^E2E OK: .+",
+      "required": true,
+      "timeout": 180
+    },
+    {
+      "id": "browser",
+      "case_marker": "BROWSER OK",
+      "name": "按蓝图运行浏览器验收",
+      "cmd": ["python3", "tests/browser_check.py"],
+      "required": true,
+      "timeout": 90
+    }
+  ],
+  "deliverables": ["README.md", "AGENTS.md", "app/", "tests/", "tools/", "docs/project/blueprint.json", "docs/project/blueprint.md"]
+}

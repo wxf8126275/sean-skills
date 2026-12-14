@@ -1,0 +1,9 @@
+# Android 项目约定
+
+本项目使用原生 Java。界面在 app/src/MainActivity.java，业务类不依赖 Android SDK，放在 app/src 下。根据 docs/project/blueprint.json 实现业务，并在 tests/Acceptance.java 中逐条断言。只有断言全部通过才按蓝图顺序输出 UNIT OK 和用空格分隔的用例编号。
+
+在项目根运行 python3 tools/android.py test 和 python3 tools/android.py build。构建成功只能说明 APK 生成并通过签名校验，设备安装和交互结果单独记录。
+
+## 延续已有工程
+
+用 `sean build` 接续开发或处理修改意见。先用 `sean build "查看进度"` 核对当前审核版本、调整记录和验收状态。沿用原工程和已确认场景，修改前保存快照。按原模式重审变更，模块测试通过后仍需全量验收。勿重建工程或手写 `docs/.sean/` 状态。

@@ -1,0 +1,44 @@
+# {{TITLE}} — 项目约定（AI 必读）
+
+## 技术栈
+
+- Python 3.11+，只用标准库；**禁止**引入运行时第三方依赖。
+- SQLite 持久化，数据库文件在 `data/app.db`。
+- 前端为原生 HTML/CSS/JS，无构建步骤。
+
+## 目录与职责
+
+- `app/server.py`：HTTP 路由、静态文件、错误码映射。业务逻辑不要堆在这里。
+- `app/db.py`：SQLite 访问与 `validate_record` 输入校验。
+- `app/schema.py`：实体定义校验。
+- `app/entities.json`：由 `docs/project/blueprint.json` 生成，**不要手工修改**。
+- `app/static/`：页面与交互。
+- `tests/acceptance.js` 按蓝图编号编写真实页面操作，每个场景用 `check` 断言结果。浏览器验收使用 Chrome 或 Chromium，可用 `SEAN_BROWSER` 指定路径。
+
+## 常用命令
+
+```bash
+python3 -m app.server --port 8000                       # 启动
+python3 tools/check_static.py                           # 文件 + 语法
+python3 -m unittest discover -s tests -p "test_*.py" -q  # 单测
+python3 tests/e2e_smoke.py                              # 真实进程 E2E
+python3 tests/browser_check.py                          # 浏览器场景
+python3 <sean-root>/scripts/sean_project.py verify      # 项目验收
+python3 <sean-root>/scripts/sean_project.py status      # 证据是否过期
+```
+
+## 不变量
+
+- 表结构唯一来源是 `docs/project/blueprint.json`。更新蓝图后用 `python3 "$SEAN/scripts/sean_project.py" render --sync-entities` 同步实体定义，单独处理和验证已有数据库迁移。
+- 所有写入必须经过 `app/db.py` 的校验，不得绕过直接拼 SQL。
+- 表名、列名来自已校验实体；值一律参数绑定。
+- 服务默认只绑定 `127.0.0.1`，对外暴露必须显式 `--host` 并由人确认。
+- 测试必须断言行为（写入后能读回、非法输入被拒），禁止 `assert True` 式假测试。
+
+## 交接
+
+改动完成后更新 `docs/project/blueprint.md` 与测试报告；交付前必须 `sean_project.py verify` 通过，且代码指纹未再变化。
+
+## 延续已有工程
+
+用 `sean build` 接续开发或处理修改意见。先用 `sean build "查看进度"` 核对当前审核版本、调整记录和验收状态。沿用原工程和已确认场景，修改前保存快照。按原模式重审变更，模块测试通过后仍需全量验收。勿重建工程或手写 `docs/.sean/` 状态。

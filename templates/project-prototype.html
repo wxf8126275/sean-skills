@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{TITLE}} · 流程走查</title>
+<style>
+* { box-sizing: border-box }
+body { margin: 0; background: #f3f6f5; color: #163b36; font: 16px/1.6 system-ui, sans-serif }
+main { margin: 3vh auto; padding: 24px; max-width: {{WIDTH}}px; background: white; border-radius: 18px }
+h1, h2, h3, p { margin: 12px 0 }
+small, p { color: #456660 }
+button, input { font: inherit; border-radius: 9px; padding: 8px 12px; border: 1px solid #aec9c0 }
+button { margin: 4px 4px 4px 0; cursor: pointer; color: white; background: #006451; border-color: #006451 }
+button[aria-pressed=false] { background: #fff; color: #006451 }
+fieldset { border: none; background: #f3f6f5; margin: 18px 0; padding: 12px; border-radius: 12px; min-width: 0 }
+legend { font-weight: 600 }
+label { display: flex; align-items: center; gap: 8px; margin: 8px 0 }
+input:not([type=checkbox]) { flex: 1; min-width: 0 }
+output { position: sticky; bottom: 0; display: block; background: #fff2cc; margin-top: 12px; padding: 12px; border-radius: 10px }
+</style>
+<main>
+  <small>交互草稿 · 仅模拟流程和预期结果，不保存输入</small>
+  <h1>{{TITLE}}</h1>
+  <nav>{{NAV}}</nav>
+  {{PAGES}}
+  <output aria-live="polite">选择操作，预览预期结果</output>
+</main>
+<script>
+const result = document.querySelector('output');
+document.querySelector('main').addEventListener('click', event => {
+  const { page, result: message } = event.target.dataset;
+  if (page) {
+    document.querySelectorAll('section').forEach(panel => panel.hidden = panel.id !== page);
+    document.querySelectorAll('nav button').forEach(button => button.setAttribute('aria-pressed', button === event.target));
+    result.textContent = '选择操作，预览预期结果';
+  }
+  if (message) result.textContent = message;
+});
+</script>
+</html>

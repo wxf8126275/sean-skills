@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{TITLE}}</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <div class="brand"><svg width="35" height="35" viewBox="0 0 40 40" fill="currentColor" aria-hidden="true">
+      <ellipse cx="7" cy="16" rx="4" ry="6" transform="rotate(-24 7 16)"/><ellipse cx="15" cy="9" rx="4" ry="6"/>
+      <ellipse cx="25" cy="9" rx="4" ry="6"/><ellipse cx="33" cy="16" rx="4" ry="6" transform="rotate(24 33 16)"/>
+      <path d="M20 17C14 17 5 28 8 33S17 33 20 33 29 38 32 33 26 17 20 17"/>
+    </svg>{{TITLE}}</div>
+    <nav aria-label="切换视图"><button id="owner" aria-pressed="true">预约登记</button><button id="desk" aria-pressed="false">门店处理</button></nav>
+  </header>
+  <main>
+    <section class="banner">
+      <div><span>PAW STUDIO &nbsp; / &nbsp; 宠物护理</span><h1 id="heading">预约到店护理</h1><p id="summary">{{SUMMARY}}</p></div>
+      <svg viewBox="0 0 260 180" width="260" aria-hidden="true" stroke="#243d34" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="#fffaf0">
+        <path d="M50 177 Q57 114 115 122 Q173 118 192 181"/>
+        <g transform="rotate(-9 130 105)">
+          <path d="M75 133 L73 154 Q120 171 164 153 L159 129Z" fill="#e7744d"/>
+          <circle cx="124" cy="160" r="10" fill="#f9d074"/>
+          <path d="M61 100 C53 67 77 28 120 29 C169 25 191 70 181 111 C179 158 61 159 61 100Z"/>
+          <path d="M87 42 C59 26 18 61 36 105 Q56 125 74 81Z M156 45 C179 24 211 54 209 98 Q191 127 171 82Z" fill="#ad6e48"/>
+          <ellipse cx="147" cy="84" rx="25" ry="32" stroke="none" fill="#f8c88a"/>
+          <path d="M103 107 Q114 99 128 107 Q127 121 116 121 Q104 118 103 107" fill="#243d34"/>
+          <path d="M116 120 Q109 133 99 124 M116 120 Q124 132 134 123" fill="none"/>
+          <path d="M91 81v6 M143 81v6" stroke-width="8"/>
+        </g>
+        <path d="M226 14v26M213 27h26M26 127v18M17 136h18" stroke="#fffaf0"/>
+      </svg>
+    </section>
+    <form id="request">
+      <label>宠物昵称<input id="pet-name" name="pet_name" required maxlength="30" placeholder="例如，豆包" autocomplete="off"></label>
+      <label>到店日期<input id="visit-date" name="visit_date" type="date" required></label>
+      <button type="submit">提交预约 <span aria-hidden="true">→</span></button>
+    </form>
+    <p id="message" role="status"></p>
+    <section aria-labelledby="records-heading">
+      <h2 id="records-heading">预约记录 <span id="count"></span></h2>
+      <div id="records" aria-live="polite">正在加载…</div>
+      <template id="booking-row">
+        <article><strong></strong><time></time><span class="status"></span></article>
+      </template>
+    </section>
+  </main>
+  <footer>本机共享预约簿 · 两个视图使用同一份数据</footer>
+  <script src="/static/app.js"></script>
+</body>
+</html>

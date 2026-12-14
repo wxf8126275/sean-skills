@@ -1,0 +1,33 @@
+name: Sean tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check Web and Android toolchains
+        shell: bash
+        run: |
+          set -eu
+          python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else "Python 3.11+ required")'
+          for tool in google-chrome java javac keytool; do
+            command -v "$tool" || { echo "Missing $tool"; exit 1; }
+          done
+          : "${ANDROID_HOME:?Android SDK required}"
+          test -f "$ANDROID_HOME/platforms/android-35/android.jar" || { echo 'Missing SDK Platform 35'; exit 1; }
+          for tool in aapt2 d8 zipalign apksigner; do
+            test -x "$ANDROID_HOME/build-tools/35.0.0/$tool" || { echo "Missing Build Tools 35.0.0 $tool"; exit 1; }
+          done
+      - name: Run unit and integration tests
+        run: python3 -m unittest discover -s tests -q -f -b

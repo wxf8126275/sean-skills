@@ -1,0 +1,46 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Sean · Browser checks</title>
+<iframe title="Test site" width="1200" height="800"></iframe>
+<script src="/__cases.js"></script>
+<script>
+const frame = document.querySelector("iframe");
+const passed = [];
+const query = selector => frame.contentDocument.querySelector(selector);
+const open = (path = "/") => new Promise(resolve => {
+  frame.onload = () => resolve();
+  frame.src = path;
+});
+async function wait(predicate, message) {
+  const deadline = Date.now() + 4000;
+  while (!predicate()) {
+    if (Date.now() >= deadline) throw new Error(message || "等待页面更新超时");
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+}
+async function run() {
+  let current = "";
+  try {
+    await open();
+    for (const id of __CASE_IDS__) {
+      current = id;
+      const scenario = window.scenarios?.[id];
+      if (typeof scenario !== "function") throw new Error("缺少验收场景");
+      let assertions = 0;
+      function check(condition, message) {
+        if (!condition) throw new Error(message || "断言失败");
+        assertions++;
+      }
+      await scenario({query, open, wait, check});
+      if (!assertions) throw new Error("缺少 check 断言");
+      passed.push(id);
+    }
+    return {passed};
+  } catch (error) {
+    return {passed, error: current + " " + error.message};
+  }
+}
+run().then(result => fetch("/__result", {
+  method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(result)
+}));
+</script>

@@ -18,30 +18,20 @@ class DocFlowCase(unittest.TestCase):
     def read(self, rel: str) -> str:
         return (ROOT / rel).read_text(encoding="utf-8")
 
-    def quick_start(self) -> str:
-        text = self.read("README.md")
-        blocks = re.findall(r"```bash\n(.*?)```", text, re.S)
-        self.assertTrue(blocks, "README 里没有 bash 块")
-        for block in blocks:
-            if "sean init" in block:
-                return block
-        self.fail("README 里找不到含 sean init 的快速开始块")
+    def test_quick_start_uses_build_from_review_to_feedback(self):
+        text = self.read('README.md')
+        examples = [line for line in text.splitlines() if line.startswith('sean build')]
+        self.assertGreaterEqual(len(examples), 5)
+        for term in ('Android', '方案通过', '原型通过', '查看进度', '修复'):
+            self.assertTrue(any(term in line for line in examples), term)
 
-    def test_quick_start_order(self) -> None:
-        """快速开始必须是 需求 → 汇总 → 方案 → 拆解 → 执行。"""
-        lines = [ln.strip() for ln in self.quick_start().splitlines()]
-        order = ["sean start", "sean group", "sean design", "sean plan", "sean run"]
-        positions = []
-        for cmd in order:
-            hits = [i for i, ln in enumerate(lines) if ln.startswith(cmd)]
-            self.assertTrue(hits, f"快速开始缺少 {cmd}")
-            positions.append(hits[0])
-        self.assertEqual(positions, sorted(positions), "快速开始里的命令顺序不对")
-
-    def test_quick_start_drops_removed_commands(self) -> None:
-        b = self.quick_start().lower()
-        for gone in ("sean signoff", "sean accept", "sean deliver"):
-            self.assertNotIn(gone, b, f"快速开始仍提到已移除的 {gone}")
+    def test_only_build_is_advertised(self):
+        for path in ('README.md', 'SKILL.md', 'references/cmd-build.md', 'docs/workflow.md'):
+            text = self.read(path)
+            removed = re.findall(r'(?i)sean (?:start|group|design|proto|plan|run|init|adjust|enhance|bug|redesign)\b', text)
+            self.assertEqual(removed, [], path)
+            self.assertTrue('已有' in text and '接入' in text, path)
+        self.assertIn('version: "6.0.0"', self.read('SKILL.md'))
 
     def test_no_dangling_command_references(self) -> None:
         """任何文档不得再引导用户执行已删除的命令。"""
@@ -57,24 +47,60 @@ class DocFlowCase(unittest.TestCase):
             self.assertTrue((ROOT / "references" / ref).exists(),
                             f"SKILL.md 指向不存在的 references/{ref}")
 
-    def test_plan_declares_requirement_prerequisite(self) -> None:
-        p = self.read("references/cmd-plan.md")
-        self.assertIn("--stage requirement", p)
-        self.assertIn("产品方案不是前置条件", p)
+    def test_build_documents_supported_profiles_and_evidence(self) -> None:
+        for path in ("SKILL.md", "README.md", "references/cmd-build.md", "docs/workflow.md"):
+            doc = self.read(path)
+            for word in ("sean build", "Android", "Web"):
+                self.assertTrue(word in doc, f"{path} 未提到 {word}")
+        for path in ("README.md", "references/cmd-build.md"):
+            doc = self.read(path)
+            for word in ("web-fullstack", "android-java", "--example android-todo", "tests/acceptance.js",
+                         "tests/Acceptance.java", "DELIVERED", "BUILT", "UNTESTED"):
+                self.assertTrue(word in doc, f"{path} 缺少 {word}")
 
-    def test_design_prototype_is_opt_in(self) -> None:
-        """默认不出原型：原型必须是显式 --prototype 才启用。"""
-        d = self.read("references/cmd-design.md")
-        self.assertIn("--prototype", d)
-        self.assertIn("默认不出原型", d)
-        self.assertIn("DRAFT", d)
+    def test_generated_web_docs_cover_browser_checks(self) -> None:
+        for name in ("README", "AGENTS"):
+            doc = self.read(f"profiles/web-fullstack/scaffold/{name}.md.tmpl")
+            for word in ("python3 tests/browser_check.py", "tests/acceptance.js", "SEAN_BROWSER"):
+                self.assertTrue(word in doc, f"{name} 缺少 {word}")
 
-    def test_group_documented(self) -> None:
-        g = self.read("references/cmd-group.md")
-        self.assertIn("--from", g)
-        self.assertIn("编号", g)
-        self.assertIn("生成物", g)
+    def test_unpacked_project_explains_how_to_resume(self) -> None:
+        for profile in ("web-fullstack", "android-java"):
+            doc = self.read(f"profiles/{profile}/scaffold/README.md.tmpl")
+            self.assertIn("sean_build.py", doc)
+            self.assertIn("--resume", doc)
+            self.assertIn("docs/.sean/delivery.zip", doc)
 
+    def test_host_routes_project_reviews_and_iteration_commands(self):
+        guide = self.read('references/cmd-build.md')
+        for arg in ('--collab', '--version', '--by', '--allow-case', '--current', '--execute', '--resume',
+                    '--auto', '--strict', 'adjust', 'enhance', 'redesign', 'approve', 'rollback',
+                    'sean_build_command --change', '--inspect', '--adopt', 'delivery.checks', 'depends_on',
+                    'HANDOFF.md', 'progress', '代码评审', '首次接入'):
+            self.assertTrue(arg in guide, arg)
+        for profile in ('web-fullstack', 'android-java'):
+            for name in ('AGENTS', 'README'):
+                doc = self.read(f'profiles/{profile}/scaffold/{name}.md.tmpl')
+                self.assertTrue('sean build' in doc, profile)
+                self.assertFalse('sean adjust' in doc, profile)
+
+    def test_existing_example_uses_project_contract(self):
+        import json
+        import sys
+        sys.path.insert(0, str(ROOT / 'scripts'))
+        self.addCleanup(sys.path.pop, 0)
+        import sean_project
+        data = json.loads(self.read('references/existing-blueprint.json'))
+        self.assertEqual(data['profile'], 'existing')
+        self.assertFalse(sean_project.validate_blueprint(ROOT, data))
+
+    def test_build_restore_boundaries_are_documented(self):
+        guide = self.read('references/cmd-build.md')
+        self.assertIn('纯方案恢复不生成源码', guide)
+        self.assertIn('状态查询只展示现有资料', guide)
+        for profile in ('web-fullstack', 'android-java'):
+            readme = self.read(f'profiles/{profile}/scaffold/README.md.tmpl')
+            self.assertIn('混有不完整源码的工程会被拒绝恢复', readme)
 
     def test_spec_template_has_no_orphan_sections(self) -> None:
         """模板里的每一节都必须有消费者（gate / reference / 下游命令）。
