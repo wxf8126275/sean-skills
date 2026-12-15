@@ -73,6 +73,23 @@ def technical_plan(blueprint: dict) -> str:
                 if item['flow'] == task.flow:
                     lines += ['', f"#### {item['label']} · `{item['id']}`", '', *interactions.operation_details(item)]
             lines.append('')
+    journeys = blueprint.get('journeys', [])
+    if journeys:
+        roles = {role['id']: role['name'] for role in blueprint['roles']}
+        flows = {flow['id']: flow for flow in blueprint['flows']}
+        by_case = {case['id']: case for case in blueprint['acceptance']}
+        lines += ['## 连续业务回归旅程', '']
+        for journey in journeys:
+            lines += [f"### {journey['name']} · `{journey['id']}`", '',
+                      f"- 目标 {journey['goal']}"]
+            if journey.get('entities'):
+                labels = {entity['name']: entity['label'] for entity in blueprint['data']['entities']}
+                lines.append('- 关联对象 ' + '、'.join(labels[name] for name in journey['entities']))
+            for index, case_id in enumerate(journey['cases'], 1):
+                case = by_case[case_id]
+                actor = flows[case['flow']]['actor']
+                lines.append(f"{index}. {roles[actor]} · `{case_id}` · {case['when']} → {case['then']}")
+            lines.append('')
     lines += ['## 全量回归', '', ' → '.join(step['name'] for step in profile['verify']),
               '本机验收后按清单生成源码包。' if profile['name'] != 'android-java' else
               '单独记录设备安装和交互测试，调试签名不用于发布。', '']
@@ -144,7 +161,7 @@ def ensure_draft(root: Path, flow: dict, stage: str, blueprint: dict) -> None:
         path.write_text(contents, encoding='utf-8')
     drafts[stage] = checksum
     if is_proto:
-        flow['prototype_template'] = '6.2'
+        flow['prototype_template'] = '6.3'
 
 
 def prototype_files(root: Path, blueprint: dict) -> list[Path]:

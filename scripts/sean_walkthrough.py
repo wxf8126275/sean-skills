@@ -17,7 +17,7 @@ import sean_navigation as navigation
 
 WIDTHS = [1440, 1024, 390]
 CHECK = Path(__file__).resolve().with_name('sean_walkthrough.js')
-ENGINE_VERSION = '6.2'
+ENGINE_VERSION = '6.3'
 
 
 def engine_fingerprint() -> str:
@@ -38,6 +38,7 @@ def check(blueprint: dict, base: Path, files: list[Path]) -> dict:
             return {'status': 'skipped', 'reason': message}
         raise ValueError('原型走查未完成，' + message)
     model = {key: blueprint[key] for key in ('roles', 'pages', 'flows', 'acceptance')}
+    model['journeys'] = blueprint.get('journeys', [])
     model.update(routes=navigation.routes(blueprint), widths=WIDTHS, interactions=blueprint.get('interactions', []))
     script = 'const model = ' + json.dumps(model, ensure_ascii=False) + ';\n' + CHECK.read_text(encoding='utf-8')
     # 只提供已检查的原型文件，不映射工作区或本机状态。浏览器使用全新配置。
@@ -106,10 +107,26 @@ def check(blueprint: dict, base: Path, files: list[Path]) -> dict:
                     process.wait()
                 server.shutdown()
                 thread.join()
+    flows = {flow['id']: flow for flow in blueprint['flows']}
+    cases = {case['id']: case for case in blueprint['acceptance']}
+    role_names = {role['id']: role['name'] for role in blueprint['roles']}
+    journeys = []
+    for journey in blueprint.get('journeys', []):
+        actors = [flows[cases[case_id]['flow']]['actor'] for case_id in journey['cases']]
+        journeys.append({
+            'id': journey['id'],
+            'name': journey['name'],
+            'entities': journey.get('entities', []),
+            'cases': journey['cases'],
+            'roles': list(dict.fromkeys(actors)),
+            'handoffs': [f'{role_names[before]} → {role_names[after]}'
+                         for before, after in zip(actors, actors[1:]) if before != after],
+        })
     expected = {'widths': WIDTHS, 'roles': [r['id'] for r in blueprint['roles']],
                 'cases': [c['id'] for c in blueprint['acceptance']],
                 'behavior_cases': [c['id'] for c in blueprint['acceptance'] if 'walkthrough' in c],
-                'demo_cases': [c['id'] for c in blueprint['acceptance'] if 'walkthrough' not in c]}
+                'demo_cases': [c['id'] for c in blueprint['acceptance'] if 'walkthrough' not in c],
+                'journeys': journeys}
     if result != expected:
         raise ValueError('原型走查失败，' + result.get('error', '浏览器超时或缺少场景，请核对原型入口和交互'))
     return {'status': 'pass', **expected, 'routes': len(model['routes']), 'engine': engine_fingerprint()}

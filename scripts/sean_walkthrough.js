@@ -10,6 +10,8 @@ const cases = new Set();
 const behaviorCases = new Set();
 const demoCases = new Set();
 const presentations = new Set();
+const journeyCases = new Set((model.journeys || []).flatMap(journey => journey.cases));
+let journeyResults = [];
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const demo = el => el.closest('[data-case], [data-case-output], [data-demo], .case-demo');
 let role, current;
@@ -136,8 +138,8 @@ async function openBusinessRoute(key) {
               '未能打开业务场景地址 ' + key);
   await pause(60);
 }
-async function businessCase(c, row) {
-  const snapshot = storageSnapshot();
+async function businessCase(c, row, {preserve = false} = {}) {
+  const snapshot = preserve ? null : storageSnapshot();
   try {
     await openBusinessRoute(c.walkthrough.start || row.key);
     for (const step of c.walkthrough.steps) {
@@ -182,15 +184,18 @@ async function businessCase(c, row) {
     }
     behaviorCases.add(c.id);
   } finally {
-    // 每条用例从进入前的浏览器存储恢复，避免写操作污染后续角色和视口。
-    restoreStorage(snapshot);
-    await openBusinessRoute(row.key);
+    if (!preserve) {
+      // 普通场景隔离数据，业务旅程由外层在整条链路结束后统一恢复。
+      restoreStorage(snapshot);
+      await openBusinessRoute(row.key);
+    }
   }
 }
 async function exercise(row) {
   for (const f of model.flows.filter(f => f.actor === role && f.page === row.page)) {
     for (const c of model.acceptance.filter(c => c.flow === f.id)) {
       if (cases.has(c.id)) continue;
+      if (journeyCases.has(c.id)) continue;
       if (c.walkthrough) {
         await businessCase(c, row);
         cases.add(c.id);
@@ -213,6 +218,43 @@ async function exercise(row) {
       cases.add(c.id);
       demoCases.add(c.id);
       layout();
+    }
+  }
+}
+
+function journeySummary(journey) {
+  const actors = journey.cases.map(id => {
+    const c = model.acceptance.find(item => item.id === id);
+    return model.flows.find(flow => flow.id === c.flow).actor;
+  });
+  const roles = [...new Set(actors)];
+  const names = Object.fromEntries(model.roles.map(item => [item.id, item.name]));
+  const handoffs = actors.slice(1).flatMap((actor, index) => actor === actors[index] ? [] :
+    [names[actors[index]] + ' → ' + names[actor]]);
+  return {id:journey.id, name:journey.name, entities:journey.entities || [],
+    cases:[...journey.cases], roles, handoffs};
+}
+async function runJourneys() {
+  journeyResults = [];
+  for (const journey of model.journeys || []) {
+    const snapshot = storageSnapshot();
+    const summary = journeySummary(journey);
+    try {
+      for (const caseId of journey.cases) {
+        const c = model.acceptance.find(item => item.id === caseId);
+        const flow = model.flows.find(item => item.id === c.flow);
+        role = flow.actor;
+        const row = route(c.walkthrough.start) ||
+          model.routes.find(item => item.page === flow.page && item.roles.includes(role));
+        check(row && allowed(row), '业务旅程无法访问场景入口 ' + caseId);
+        await businessCase(c, row, {preserve:true});
+        cases.add(c.id);
+        behaviorCases.add(c.id);
+      }
+      journeyResults.push(summary);
+    } finally {
+      // 仅在整条链路结束后恢复数据，避免跨角色交接丢失前序写入。
+      restoreStorage(snapshot);
     }
   }
 }
@@ -268,6 +310,7 @@ async function run() {
     behaviorCases.clear();
     demoCases.clear();
     presentations.clear();
+    journeyResults = [];
     for (const actor of model.roles) {
       role = actor.id;
       const picker = doc().querySelector('select[data-role]');
@@ -292,6 +335,7 @@ async function run() {
               win().location.hash !== forbidden.key, '可直达无权查看的页面 ' + forbidden.key);
       }
     }
+    await runJourneys();
     check(model.acceptance.every(c => cases.has(c.id)), '存在未覆盖的场景');
     for (const item of model.interactions) {
       check(presentations.has(item.id), item.id + ' 未在 ' + item.presentation + ' 中操作业务控件');
@@ -299,6 +343,6 @@ async function run() {
   }
   return {widths:model.widths, roles:model.roles.map(r => r.id), cases:model.acceptance.map(c => c.id),
     behavior_cases:model.acceptance.filter(c => behaviorCases.has(c.id)).map(c => c.id),
-    demo_cases:model.acceptance.filter(c => demoCases.has(c.id)).map(c => c.id)};
+    demo_cases:model.acceptance.filter(c => demoCases.has(c.id)).map(c => c.id), journeys:journeyResults};
 }
 run().catch(error => ({error: String(error)})).then(result => fetch('/result', {method:'POST', body:JSON.stringify(result)}));

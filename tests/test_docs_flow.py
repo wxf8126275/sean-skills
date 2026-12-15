@@ -31,7 +31,15 @@ class DocFlowCase(unittest.TestCase):
             removed = re.findall(r'(?i)sean (?:start|group|design|proto|plan|run|init|adjust|enhance|bug|redesign)\b', text)
             self.assertEqual(removed, [], path)
             self.assertTrue('已有' in text and '接入' in text, path)
-        self.assertIn('version: "6.2.0"', self.read('SKILL.md'))
+        self.assertIn('version: "6.3.0"', self.read('SKILL.md'))
+
+    def test_cross_role_journeys_are_documented_end_to_end(self):
+        for path in ('SKILL.md', 'README.md', 'references/cmd-build.md',
+                     'references/navigation.md', 'docs/workflow.md', 'docs/design.md'):
+            doc = self.read(path)
+            self.assertTrue('journeys' in doc or '业务旅程' in doc, path)
+        schema = self.read('schemas/project-blueprint.schema.json')
+        self.assertIn('"journeys"', schema)
 
     def test_interaction_design_and_real_controls_are_documented(self):
         guide = self.read('references/navigation.md')

@@ -246,6 +246,18 @@ def describe(entry: dict) -> str:
                     f"{len(report.get('behavior_cases', []))} 个真实业务场景 · "
                     f"{len(report.get('demo_cases', report['cases']))} 个演示场景 · "
                     f"{report['widths']} px，原型走查不代替生产业务验收")
+        journeys = report.get('journeys', [])
+        if journeys:
+            count = sum(len(item['cases']) for item in journeys)
+            summary += f"\n{len(journeys)} 条连续业务旅程通过 · {count} 个连续场景"
+            for item in journeys:
+                summary += f"\n{item['name']}"
+                if item.get('entities'):
+                    summary += ' · 关联对象 ' + '、'.join(f"`{entity}`" for entity in item['entities'])
+                if item.get('handoffs'):
+                    summary += ' · 角色交接 ' + ' → '.join(
+                        [item['handoffs'][0].split(' → ')[0],
+                         *[handoff.split(' → ')[1] for handoff in item['handoffs']]])
     elif report:
         summary += '\n浏览器原型未走查，' + report['reason']
     if entry.get('changed_cases'):

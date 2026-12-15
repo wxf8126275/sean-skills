@@ -99,6 +99,37 @@ def validate(data: dict, page_routes: list[dict]) -> list[str]:
                 total_wait += max(0, delay)
         if total_wait > 15000:
             errors.append(f'{prefix}: 单个场景的显式等待总计不能超过 15000 ms')
+
+    journey_ids = set()
+    entity_names = {entity['name'] for entity in data['data']['entities']}
+    for journey in data.get('journeys', []):
+        prefix = f"$.journeys[{journey['id']}]"
+        if journey['id'] in journey_ids:
+            errors.append(f'{prefix}: 重复 id {journey["id"]}')
+        journey_ids.add(journey['id'])
+        for entity in journey.get('entities', []):
+            if entity not in entity_names:
+                errors.append(f'{prefix}: 未知数据实体 {entity}')
+        seen_cases = set()
+        for case_id in journey['cases']:
+            if case_id in seen_cases:
+                errors.append(f'{prefix}: 重复场景 {case_id}')
+            seen_cases.add(case_id)
+            case = cases.get(case_id)
+            if not case:
+                errors.append(f'{prefix}: 未知场景 {case_id}')
+                continue
+            if 'walkthrough' not in case:
+                errors.append(f'{prefix}: 场景 {case_id} 缺少真实业务走查 walkthrough')
+                continue
+            flow = flows.get(case['flow'])
+            if not flow:
+                continue
+            if 'start' not in case['walkthrough']:
+                candidates = [row for row in page_routes
+                              if row['page'] == flow['page'] and flow['actor'] in row['roles']]
+                if len(candidates) != 1:
+                    errors.append(f'{prefix}: 场景 {case_id} 需要 walkthrough.start 指定唯一对象地址')
     return errors
 
 
@@ -119,6 +150,28 @@ def operation_details(item: dict) -> list[str]:
 
 def markdown(data: dict) -> list[str]:
     lines = []
+    journeys = data.get('journeys', [])
+    if journeys:
+        roles = {role['id']: role['name'] for role in data['roles']}
+        entity_labels = {entity['name']: entity['label'] for entity in data['data']['entities']}
+        flows = {flow['id']: flow for flow in data['flows']}
+        cases = {case['id']: case for case in data['acceptance']}
+        lines += ['', '## 业务旅程', '',
+                  '按顺序连续执行真实业务场景。跨角色时保留原型模拟数据，验证对象能交接到下一位操作者。', '']
+        for journey in journeys:
+            actors = [flows[cases[case_id]['flow']]['actor'] for case_id in journey['cases']]
+            handoffs = [roles[actor] for index, actor in enumerate(actors)
+                        if index == 0 or actor != actors[index - 1]]
+            lines += [f"### {journey['name']} · `{journey['id']}`", '',
+                      f"- 目标 {journey['goal']}"]
+            if journey.get('entities'):
+                lines.append('- 关联对象 ' + '、'.join(entity_labels[key] for key in journey['entities']))
+            lines.append('- 角色交接 ' + ' → '.join(handoffs))
+            for index, case_id in enumerate(journey['cases'], 1):
+                case = cases[case_id]
+                actor = flows[case['flow']]['actor']
+                lines.append(f"{index}. {roles[actor]} · `{case_id}` · {case['given']} → {case['when']} → {case['then']}")
+            lines.append('')
     if data.get('interactions'):
         lines += ['', '## 操作交互', '']
         for item in data['interactions']:

@@ -38,6 +38,26 @@ def interactive_booking():
     return data
 
 
+def booking_handoff():
+    data = interactive_booking()
+    data['acceptance'] = data['acceptance'][:1]
+    data['flows'].append(dict(
+        id='review-booking', name='接手并查看预约', actor='admin', page='admin',
+        steps=['打开待处理预约', '确认用户提交的预约'],
+        acceptance='管理员能看到并处理用户刚提交的预约'))
+    data['acceptance'].append(dict(
+        id='A2', flow='review-booking', given='用户已提交预约', when='管理员打开待处理预约',
+        then='管理员看到同一条预约', walkthrough={
+            'start': '#admin',
+            'steps': [dict(action='click', selector='#load-bookings'),
+                      dict(action='assert', selector='#inbox li', count=1, text='真实预约')],
+        }))
+    data['journeys'] = [dict(
+        id='booking-handoff', name='用户提交后由管理员接手',
+        goal='验证用户创建的预约能在管理员视角出现', entities=['booking'], cases=['A1', 'A2'])]
+    return data
+
+
 # 独立的实际业务控件。演示按钮保持原样，不能替它完成真实操作。
 BUSINESS = '''<script>
 (() => {
@@ -68,6 +88,27 @@ BUSINESS = '''<script>
 </script>'''
 
 
+ADMIN_BUSINESS = '''<script>
+(() => {
+  function attach() {
+    const panel = document.querySelector('[data-route="#admin"]');
+    if (!panel || panel.querySelector('#business-admin')) return;
+    const box = document.createElement('section'); box.id = 'business-admin';
+    box.innerHTML = '<button id="load-bookings">查看待处理预约</button><ul id="inbox"></ul>';
+    panel.prepend(box);
+    box.querySelector('#load-bookings').onclick = () => {
+      const rows = JSON.parse(localStorage.getItem('real-pets') || '[]');
+      box.querySelector('#inbox').replaceChildren(...rows.map(name => {
+        const li = document.createElement('li'); li.textContent = name; return li;
+      }));
+    };
+  }
+  new MutationObserver(attach).observe(document.querySelector('main'), {childList:true, subtree:true});
+  attach();
+})();
+</script>'''
+
+
 class InteractionCase(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -82,6 +123,31 @@ class InteractionCase(unittest.TestCase):
         for phrase in ('操作交互', '新建预约', 'modal', '少量字段', '已修改时确认放弃',
                        '取消不写入', '真实业务走查', '#pet', 'reload'):
             self.assertIn(phrase, text)
+
+    def test_journey_contract_validates_and_plan_shows_role_handoff(self):
+        data = booking_handoff()
+        self.assertEqual(project.validate_blueprint(self.root, data), [])
+        text = project.render_markdown(data)
+        for phrase in ('业务旅程', '用户提交后由管理员接手', '关联对象 预约', 'A1', 'A2', '宠物主人 → 管理员'):
+            self.assertIn(phrase, text)
+        technical = planning.technical_plan(data)
+        self.assertIn('连续业务回归旅程', technical)
+        self.assertIn('管理员 · `A2`', technical)
+
+    def test_journeys_reject_unknown_duplicate_and_demo_only_cases(self):
+        changes = [
+            (lambda d: d['journeys'][0].update(entities=['missing']), '未知数据实体 missing'),
+            (lambda d: d['journeys'][0].update(cases=['A1', 'A99']), '未知场景 A99'),
+            (lambda d: d['journeys'][0].update(cases=['A1']), 'cases'),
+            (lambda d: d['journeys'][0].update(cases=['A1', 'A1']), '重复场景 A1'),
+            (lambda d: d['acceptance'][1].pop('walkthrough'), '缺少真实业务走查'),
+            (lambda d: d['journeys'].append(copy.deepcopy(d['journeys'][0])), '重复 id booking-handoff'),
+        ]
+        for mutate, expected in changes:
+            with self.subTest(expected=expected):
+                data = booking_handoff()
+                mutate(data)
+                self.assertIn(expected, '\n'.join(project.validate_blueprint(self.root, data)))
 
     def test_bad_operation_references_are_rejected(self):
         for change, message in [
@@ -221,6 +287,21 @@ class InteractionCase(unittest.TestCase):
         text = workflow.describe(dict(stage='prototype', version='test', artifact='prototype', walkthrough=report))
         self.assertIn('1 个真实业务场景', text)
         self.assertIn('1 个演示场景', text)
+
+    @unittest.skipUnless(BROWSER, '需要 Chrome 或 Chromium')
+    def test_cross_role_journey_keeps_created_data_between_business_cases(self):
+        data = booking_handoff()
+        self.path.parent.mkdir(parents=True)
+        self.path.write_text(planning.prototype(data) + BUSINESS + ADMIN_BUSINESS, encoding='utf-8')
+        report = walkthrough.check(data, self.path.parent, [self.path])
+        self.assertEqual(report['journeys'], [dict(
+            id='booking-handoff', name='用户提交后由管理员接手', entities=['booking'], cases=['A1', 'A2'],
+            roles=['user', 'admin'], handoffs=['宠物主人 → 管理员'])])
+        self.assertEqual(report['behavior_cases'], ['A1', 'A2'])
+        self.assertEqual(report['demo_cases'], [])
+        description = workflow.describe(dict(stage='prototype', version='test', artifact='prototype', walkthrough=report))
+        self.assertIn('1 条连续业务旅程', description)
+        self.assertIn('宠物主人 → 管理员', description)
 
     @unittest.skipUnless(BROWSER, '需要 Chrome 或 Chromium')
     def test_demo_button_cannot_satisfy_real_walkthrough(self):
