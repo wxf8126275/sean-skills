@@ -92,6 +92,21 @@ class NavigationCase(unittest.TestCase):
         self.assertNotIn('<img src="unexpected">', html)
         self.assertIn('storeId', html)
 
+    def test_static_resource_check_allows_script_templates_and_rejects_dead_links(self):
+        self.path.parent.mkdir(parents=True)
+        body = '''<button onclick="void(0)">开始</button><script>
+          const template = `<a href="${routeHash('detail', {id:1})}">详情</a>`;
+          </script>'''
+        self.path.write_text(body, encoding='utf-8')
+        self.assertEqual(planning.prototype_files(self.root, self.data), [self.path])
+        outside = self.path.parent.parent / 'outside.html'
+        outside.write_text('存在的越界文件', encoding='utf-8')
+        for link in ('missing.html', '../outside.html'):
+            with self.subTest(link=link):
+                self.path.write_text(body + f'<a href="{link}">跳转</a>', encoding='utf-8')
+                with self.assertRaisesRegex(ValueError, '死链或越界'):
+                    planning.prototype_files(self.root, self.data)
+
     def test_legacy_new_draft_updates_until_customized(self):
         data = sample_blueprint()
         flow = {}

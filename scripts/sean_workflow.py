@@ -80,7 +80,8 @@ def digest(value) -> str:
 
 def check_prototype(root: Path, flow: dict, data: dict, *, prepare: bool) -> None:
     files = planning.prototype_files(root, data)
-    key = digest([data, [(p.relative_to(root).as_posix(), project.file_checksum(p)) for p in files]])
+    key = digest([walkthrough.engine_fingerprint(), data,
+                  [(p.relative_to(root).as_posix(), project.file_checksum(p)) for p in files]])
     old = flow.get('prototype_check', {})
     if old.get('digest') == key and (old['status'] == 'pass' or not prepare):
         return
@@ -124,6 +125,10 @@ def changed_cases(flow: dict, data: dict) -> list[str]:
     return [case['id'] for case in flow.get('protected', []) if cases.get(case['id']) != case]
 
 
+def needs_walkthrough(data: dict) -> bool:
+    return navigation.structured(data) or any('walkthrough' in case for case in data['acceptance'])
+
+
 def next_gate(root: Path, state: dict, *, delivery=False, prepare=False, for_change=False) -> tuple[str, str] | None:
     """依赖顺序不可跳过。只有显式 review / build 可以写入新草稿。"""
     flow = state.get('workflow')
@@ -152,8 +157,8 @@ def next_gate(root: Path, state: dict, *, delivery=False, prepare=False, for_cha
                 state['title'] = data['title']
             elif stage in ('prototype', 'technical'):
                 planning.ensure_draft(root, flow, stage, data)
-        if (stage == 'prototype' and navigation.structured(data) and not for_change
-                and (prepare or stage not in stages)):
+        if (stage == 'prototype' and needs_walkthrough(data) and not for_change
+                and (prepare or stage not in stages or (pending(flow) or {}).get('stage') == stage)):
             try:
                 check_prototype(root, flow, data, prepare=prepare)
             except (OSError, ValueError):
@@ -210,7 +215,7 @@ def review(root: Path, *, delivery=False) -> dict | None:
             entry['blueprint'] = data
             entry['changed_cases'] = changed_cases(flow, data)
             entry['previous'] = [case for case in flow.get('protected', []) if case['id'] in entry['changed_cases']]
-        if stage == 'prototype' and navigation.structured(data):
+        if stage == 'prototype' and needs_walkthrough(data):
             entry['walkthrough'] = flow['prototype_check']
         flow['reviews'].append(entry)
         flow['phase'] = stage.upper() + '_REVIEW'
@@ -238,7 +243,9 @@ def describe(entry: dict) -> str:
     report = entry.get('walkthrough')
     if report and report['status'] == 'pass':
         summary += (f"\n浏览器原型走查通过 · {report['routes']} 个地址 · {len(report['roles'])} 个角色 · "
-                    f"{len(report['cases'])} 个模拟场景 · {report['widths']} px，业务仍需验收")
+                    f"{len(report.get('behavior_cases', []))} 个真实业务场景 · "
+                    f"{len(report.get('demo_cases', report['cases']))} 个演示场景 · "
+                    f"{report['widths']} px，原型走查不代替生产业务验收")
     elif report:
         summary += '\n浏览器原型未走查，' + report['reason']
     if entry.get('changed_cases'):
@@ -249,9 +256,12 @@ def describe(entry: dict) -> str:
             if name not in current:
                 summary += f"\n{name} 删除  {old['given']} → {old['when']} → {old['then']}"
                 continue
-            for key in ('flow', 'given', 'when', 'then', 'action', 'confirm', 'state', 'feedback'):
+            for key in ('flow', 'given', 'when', 'then', 'action', 'confirm', 'state', 'feedback', 'walkthrough'):
                 if old.get(key) != current[name].get(key):
-                    summary += f"\n{name} {key}  {old.get(key, '无')} → {current[name].get(key, '无')}"
+                    before, after = old.get(key, '无'), current[name].get(key, '无')
+                    if key == 'walkthrough':
+                        before, after = (json.dumps(value, ensure_ascii=False) for value in (before, after))
+                    summary += f"\n{name} {key}  {before} → {after}"
     return summary
 
 

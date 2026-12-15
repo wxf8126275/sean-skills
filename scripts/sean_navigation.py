@@ -11,10 +11,13 @@ def structured(data: dict) -> bool:
     return any(page.keys() & {'kind', 'parent', 'param', 'action', 'samples', 'links'} for page in data['pages'])
 
 
-def _route(page, params, parent=None, sample=None):
+def _route(page, params, parent=None, sample=None, parent_roles=None):
     return {'page': page['id'], 'key': '#' + page['id'] + ('?' + urlencode(params) if params else ''),
             'params': params, 'parent': parent, 'label': (sample or {}).get('label', page['name']),
-            'summary': (sample or {}).get('summary', ''), 'links': []}
+            'summary': (sample or {}).get('summary', ''), 'links': [],
+            'reveal': (sample or {}).get('reveal'),
+            'roles': [r for r in page['roles'] if r in (parent_roles or page['roles'])
+                      and r in (sample or {}).get('roles', page['roles'])]}
 
 
 def routes(data: dict) -> list[dict]:
@@ -56,9 +59,14 @@ def routes(data: dict) -> list[dict]:
             by_page[key] = [_route(page, {})]
             continue
         parents = by_page[page['parent']]
+        if not parents:
+            raise ValueError(f'{key} 没有可访问的父对象')
         param = page.get('param')
         if not param:
-            by_page[key] = [_route(page, row['params'], row['key']) for row in parents]
+            by_page[key] = [_route(page, row['params'], row['key'], parent_roles=row['roles'])
+                            for row in parents if set(page['roles']).intersection(row['roles'])]
+            if not by_page[key]:
+                raise ValueError(f'{key} 没有可从父对象进入的角色')
             continue
         if param in parents[0]['params']:
             raise ValueError(f'{key} 重复参数 {param}')
@@ -67,10 +75,15 @@ def routes(data: dict) -> list[dict]:
             match = next((row for row in parents if row['params'] == sample.get('context', {})), None)
             if not match:
                 raise ValueError(f"{key} 样例 {sample['id']} 的 context 未匹配父级对象")
+            sample_roles = set(sample.get('roles', page['roles']))
+            if not sample_roles <= set(page['roles']):
+                raise ValueError(f"{key} 样例 {sample['id']} 包含未知或越权角色")
+            if not sample_roles.intersection(match['roles']):
+                raise ValueError(f"{key} 样例 {sample['id']} 没有可从父对象进入的角色")
             params = {**match['params'], param: sample['id']}
             if any(row['params'] == params for row in rows):
                 raise ValueError(f'{key} 重复样例 {params}')
-            rows.append(_route(page, params, match['key'], sample))
+            rows.append(_route(page, params, match['key'], sample, match['roles']))
 
     for key, page in pages.items():
         for link in page.get('links', []):
@@ -108,7 +121,9 @@ def markdown(data: dict) -> list[str]:
             lines.append(f"{indent}- **{page['name']}**（{KINDS[page['kind']]}）· {viewers}{back}")
             for sample in page.get('samples', []):
                 params = {**sample.get('context', {}), page['param']: sample['id']}
-                lines.append(f"{indent}    - {sample['label']} · `{urlencode(params)}`")
+                scope = ' · ' + '、'.join(roles[r] for r in sample['roles']) if 'roles' in sample else ''
+                reveal = f" · 展开入口 `{sample['reveal']}`" if 'reveal' in sample else ''
+                lines.append(f"{indent}    - {sample['label']} · `{urlencode(params)}`{scope}{reveal}")
             for link in page.get('links', []):
                 dest = pages[link['to']]
                 viewers = '、'.join(roles[r] for r in page['roles'] if r in dest['roles'])

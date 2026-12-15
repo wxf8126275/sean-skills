@@ -17,6 +17,7 @@ import json
 import re
 import sys
 from datetime import date
+from html.parser import HTMLParser
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -79,14 +80,29 @@ def states_in(text: str) -> dict[str, bool]:
             for name, words in STATE_WORDS.items()}
 
 
+class _ResourceLinks(HTMLParser):
+    """只提取 HTML 属性，脚本字符串和注释交给运行时走查。"""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.links = []
+
+    def handle_starttag(self, tag, attrs):
+        for name, value in attrs:
+            if name not in ('href', 'src') or not value:
+                continue
+            target = value.strip().split('?')[0].split('#')[0]
+            if not target or target.lower().startswith(
+                    ('http://', 'https://', 'mailto:', 'javascript:', 'data:', 'blob:', 'tel:', '/')):
+                continue
+            self.links.append(target)
+
+
 def links_in(text: str) -> list[str]:
-    out = []
-    for m in re.finditer(r"(?:href|src)\s*=\s*[\"']([^\"']+)[\"']", text, re.I):
-        target = m.group(1).split("?")[0].split("#")[0].strip()
-        if not target or target.startswith(("http://", "https://", "mailto:", "javascript:", "/")):
-            continue
-        out.append(target)
-    return out
+    parser = _ResourceLinks()
+    parser.feed(text)
+    parser.close()
+    return parser.links
 
 
 def golden_path_chain(spec_text: str) -> list[str]:

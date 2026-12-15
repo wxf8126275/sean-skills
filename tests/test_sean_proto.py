@@ -113,6 +113,20 @@ class ProtoCase(unittest.TestCase):
         self.assertIn("死链", self.mech(res))
         self.assertIn("detail.html", self.mech(res))
 
+    def test_links_only_include_real_html_resources(self):
+        body = '''<a href="detail.html?tab=items#record">详情</a>
+          <img src="images/a.png"><script src="app.js"></script>
+          <script>const markup = `<a href="${routeHash('detail', {id:1})}">详情</a>`;
+          const example = '<img src="example.png">';</script>
+          <!-- <a href="comment.html">注释</a> -->
+          <a data-href="metadata.html" href="#home">首页</a>
+          <img src="data:image/svg+xml;base64,PHN2Zz4=">'''
+        self.assertEqual(sean_proto.links_in(body), ['detail.html', 'images/a.png', 'app.js'])
+
+    def test_html_entities_and_parent_paths_still_get_checked(self):
+        self.assertEqual(sean_proto.links_in('<a href="../missing.html?x=1&amp;y=2">跳转</a>'),
+                         ['../missing.html'])
+
     def test_fields_must_come_from_spec(self):
         """原型没按页面规格画（缺科目标题/分数列）要报出来。"""
         res = self.build()

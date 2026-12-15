@@ -9,7 +9,7 @@
   const overlay = $('#overlay');
   const confirm = $('#confirm');
   const savedRole = 'sean-role-' + model.name;
-  const allows = row => row && pageOf(row).roles.includes(picker.value);
+  const allows = row => row && (row.roles || pageOf(row).roles).includes(picker.value);
   const home = () => model.routes.find(row => allows(row) && !row.parent && pageOf(row).kind !== 'entry')
     || model.routes.find(row => allows(row) && !row.parent);
 
@@ -76,7 +76,15 @@
   }
   function activity(flow) {
     const box = node('article');
+    box.dataset.demo = 'true';
     box.append(node('h2', flow.name));
+    for (const operation of model.interactions.filter(item => item.flow === flow.id)) {
+      const spec = node('aside', '', 'empty');
+      spec.append(node('strong', operation.label + ' · ' + operation.presentation),
+        node('p', operation.reason), node('p', '取消与离开 ' + operation.cancel),
+        node('p', '待定制实际业务控件，真实操作走查通过后再提审。'));
+      box.append(spec);
+    }
     const entity = model.entities.find(e => e.name === flow.entity) ||
       (!flow.entity && model.entities.length === 1 && !model.pages[0].kind ? model.entities[0] : null);
     const fields = node('div', '', 'fields');
@@ -96,7 +104,8 @@
     const result = node('output');
     result.setAttribute('aria-live', 'polite');
     for (const scenario of model.acceptance.filter(c => c.flow === flow.id)) {
-      const button = node('button', scenario.action || scenario.when);
+      if (scenario.walkthrough) continue;
+      const button = node('button', '场景演示 · ' + (scenario.action || scenario.when));
       button.dataset.case = scenario.id;
       button.dataset.result = scenario.then;
       button.title = scenario.given;

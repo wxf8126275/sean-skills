@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Any
 
 import sean_navigation as navigation
+import sean_interactions as interactions
 
 SKILL_ROOT = Path(__file__).resolve().parent.parent
 PROFILES_DIR = SKILL_ROOT / "profiles"
@@ -303,8 +304,9 @@ def validate_blueprint(root: Path, data: dict) -> list[str]:
         for role in page["roles"]:
             if role not in roles:
                 errors.append(f"$.pages[{page['id']}].roles: 未知角色 {role}")
+    routes = []
     try:
-        navigation.routes(data)
+        routes = navigation.routes(data)
     except ValueError as exc:
         errors.append(f'$.pages: {exc}')
     fields = {e['name']: {f['name'] for f in e['fields']} for e in data['data']['entities']}
@@ -320,11 +322,14 @@ def validate_blueprint(root: Path, data: dict) -> list[str]:
             errors.append(f"$.flows[{flow['id']}].page: 未知页面 {flow['page']}")
         elif flow["actor"] not in pages[flow["page"]]["roles"]:
             errors.append(f"$.flows[{flow['id']}].actor 无法访问页面 {flow['page']}")
+        elif routes and not any(r['page'] == flow['page'] and flow['actor'] in r['roles'] for r in routes):
+            errors.append(f"$.flows[{flow['id']}].actor 没有可访问的页面样例 {flow['page']}")
     for missing in sorted(flows.keys() - {case["flow"] for case in data["acceptance"]}):
         errors.append(f"$.acceptance 缺少流程 {missing} 的验收场景")
     for case in data["acceptance"]:
         if case["flow"] not in flows:
             errors.append(f"$.acceptance[{case['id']}].flow: 未知流程 {case['flow']}")
+    errors.extend(interactions.validate(data, routes))
 
     entity_names = [e["name"] for e in data["data"]["entities"]]
     for dup in _dups(entity_names):
@@ -384,6 +389,7 @@ def render_markdown(data: dict) -> str:
     ]
 
     lines += navigation.markdown(data)
+    lines += interactions.markdown(data)
     lines += ["", "## 核心流程", ""]
     deps = dependencies(data)
     for flow in data["flows"]:

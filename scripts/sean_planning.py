@@ -12,6 +12,7 @@ import sean_project as project
 import sean_dispatch as dispatch
 import sean_proto
 import sean_navigation as navigation
+import sean_interactions as interactions
 
 TECHNICAL = 'docs/project/implementation.md'
 
@@ -68,6 +69,9 @@ def technical_plan(blueprint: dict) -> str:
             for key in task.cases:
                 case = cases[key]
                 lines.append(f"- {key}  {case['given']} → {case['when']} → {case['then']}")
+            for item in blueprint.get('interactions', []):
+                if item['flow'] == task.flow:
+                    lines += ['', f"#### {item['label']} · `{item['id']}`", '', *interactions.operation_details(item)]
             lines.append('')
     lines += ['## 全量回归', '', ' → '.join(step['name'] for step in profile['verify']),
               '本机验收后按清单生成源码包。' if profile['name'] != 'android-java' else
@@ -101,6 +105,7 @@ def prototype(blueprint: dict) -> str:
     """生成一个可离线打开的原型，只嵌入页面交互所需数据。"""
     model = {k: blueprint[k] for k in ('name', 'roles', 'pages', 'flows', 'acceptance')}
     model.update(routes=navigation.routes(blueprint), entities=blueprint['data']['entities'])
+    model['interactions'] = blueprint.get('interactions', [])
     templates = project.SKILL_ROOT / 'templates'
     template = (templates / 'project-prototype.html').read_text(encoding='utf-8')
     values = {'TITLE': html.escape(blueprint['title']), 'TYPE': blueprint['type'],
@@ -139,7 +144,7 @@ def ensure_draft(root: Path, flow: dict, stage: str, blueprint: dict) -> None:
         path.write_text(contents, encoding='utf-8')
     drafts[stage] = checksum
     if is_proto:
-        flow['prototype_template'] = '6.1'
+        flow['prototype_template'] = '6.2'
 
 
 def prototype_files(root: Path, blueprint: dict) -> list[Path]:

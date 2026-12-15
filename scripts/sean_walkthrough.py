@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import mimetypes
 import os
 import shutil
@@ -16,6 +17,14 @@ import sean_navigation as navigation
 
 WIDTHS = [1440, 1024, 390]
 CHECK = Path(__file__).resolve().with_name('sean_walkthrough.js')
+ENGINE_VERSION = '6.2'
+
+
+def engine_fingerprint() -> str:
+    """检查逻辑升级后，旧的通过缓存需要重新执行。"""
+    parts = [ENGINE_VERSION.encode(), Path(__file__).read_bytes(), CHECK.read_bytes(),
+             Path(navigation.__file__).read_bytes()]
+    return hashlib.sha256(b'\0'.join(parts)).hexdigest()
 
 
 def check(blueprint: dict, base: Path, files: list[Path]) -> dict:
@@ -25,11 +34,11 @@ def check(blueprint: dict, base: Path, files: list[Path]) -> dict:
     browser = next((shutil.which(name) for name in candidates if shutil.which(name)), None)
     if not browser:
         message = '未找到 Chrome 或 Chromium，请设置 SEAN_BROWSER 后用 --resume 重试'
-        if len(blueprint['pages']) == 1:
+        if len(blueprint['pages']) == 1 and not any('walkthrough' in c for c in blueprint['acceptance']):
             return {'status': 'skipped', 'reason': message}
         raise ValueError('原型走查未完成，' + message)
     model = {key: blueprint[key] for key in ('roles', 'pages', 'flows', 'acceptance')}
-    model.update(routes=navigation.routes(blueprint), widths=WIDTHS)
+    model.update(routes=navigation.routes(blueprint), widths=WIDTHS, interactions=blueprint.get('interactions', []))
     script = 'const model = ' + json.dumps(model, ensure_ascii=False) + ';\n' + CHECK.read_text(encoding='utf-8')
     # 只提供已检查的原型文件，不映射工作区或本机状态。浏览器使用全新配置。
     resources = {'/preview/' + path.relative_to(base).as_posix():
@@ -80,7 +89,10 @@ def check(blueprint: dict, base: Path, files: list[Path]) -> dict:
         with subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as process:
             thread.start()
             try:
-                for _ in range(400):
+                delay = sum(s.get('ms', 0) if s['action'] == 'wait' else 100 for c in blueprint['acceptance']
+                            for s in c.get('walkthrough', {}).get('steps', []))
+                timeout = 40 + delay * len(WIDTHS) / 1000
+                for _ in range(int(timeout * 10)):
                     if finished.wait(.1):
                         break
                     if process.poll() is not None:
@@ -95,7 +107,9 @@ def check(blueprint: dict, base: Path, files: list[Path]) -> dict:
                 server.shutdown()
                 thread.join()
     expected = {'widths': WIDTHS, 'roles': [r['id'] for r in blueprint['roles']],
-                'cases': [c['id'] for c in blueprint['acceptance']]}
+                'cases': [c['id'] for c in blueprint['acceptance']],
+                'behavior_cases': [c['id'] for c in blueprint['acceptance'] if 'walkthrough' in c],
+                'demo_cases': [c['id'] for c in blueprint['acceptance'] if 'walkthrough' not in c]}
     if result != expected:
         raise ValueError('原型走查失败，' + result.get('error', '浏览器超时或缺少场景，请核对原型入口和交互'))
-    return {'status': 'pass', **expected, 'routes': len(model['routes'])}
+    return {'status': 'pass', **expected, 'routes': len(model['routes']), 'engine': engine_fingerprint()}

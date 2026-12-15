@@ -31,7 +31,17 @@ class DocFlowCase(unittest.TestCase):
             removed = re.findall(r'(?i)sean (?:start|group|design|proto|plan|run|init|adjust|enhance|bug|redesign)\b', text)
             self.assertEqual(removed, [], path)
             self.assertTrue('已有' in text and '接入' in text, path)
-        self.assertIn('version: "6.1.0"', self.read('SKILL.md'))
+        self.assertIn('version: "6.2.0"', self.read('SKILL.md'))
+
+    def test_interaction_design_and_real_controls_are_documented(self):
+        guide = self.read('references/navigation.md')
+        for term in ('inline', 'modal', 'drawer', 'page', 'confirm', 'interactions', 'walkthrough',
+                     '未保存', '焦点', '重复提交', '失败', '取消', 'behavior_cases', 'demo_cases'):
+            self.assertIn(term, guide, term)
+        for path in ('SKILL.md', 'references/cmd-build.md'):
+            doc = self.read(path)
+            for term in ('interactions', 'walkthrough', '实际业务控件'):
+                self.assertIn(term, doc, f'{path} 缺少 {term}')
 
     def test_no_dangling_command_references(self) -> None:
         """任何文档不得再引导用户执行已删除的命令。"""

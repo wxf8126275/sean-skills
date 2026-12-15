@@ -7,8 +7,13 @@ const page = row => model.pages.find(p => p.id === row.page);
 const route = key => model.routes.find(row => row.key === key);
 const visible = el => el && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden';
 const cases = new Set();
+const behaviorCases = new Set();
+const demoCases = new Set();
+const presentations = new Set();
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+const demo = el => el.closest('[data-case], [data-case-output], [data-demo], .case-demo');
 let role, current;
-const allowed = row => page(row).roles.includes(role);
+const allowed = row => (row.roles || page(row).roles).includes(role);
 function check(value, message) {
   if (!value) throw new Error([frame.width + 'px', role, current, message].join(' · '));
 }
@@ -56,15 +61,142 @@ function menu(root, roots) {
   check(main, '缺少主导航 data-main');
   if (roots.length > 1 || visible(main)) {
     const actual = [...main.querySelectorAll('a')].filter(visible).map(a => a.hash).sort();
-    const expected = roots.filter(r => page(r).kind === 'main').map(r => r.key).sort();
+    const expected = roots.filter(r => !page(r).kind || page(r).kind === 'main').map(r => r.key).sort();
     check(JSON.stringify(actual) === JSON.stringify(expected), '主导航层级或角色错误 ' + actual);
     layout();
     follow(doc().querySelector('[data-main] a[href="' + root.key + '"], [data-entry] a[href="' + root.key + '"]'), root);
   } else view(root);
 }
-function exercise(row, panel) {
+async function until(test, message) {
+  for (let index = 0; index < 60; index++) {
+    if (test()) return;
+    await pause(50);
+  }
+  check(false, message);
+}
+function elements(selector) {
+  return [...doc().querySelectorAll(selector)].filter(el => !demo(el));
+}
+function control(selector) {
+  const matches = elements(selector).filter(visible);
+  check(matches.length === 1, '业务控件必须唯一且可见 ' + selector + '，实际 ' + matches.length);
+  check(!matches[0].matches(':disabled') && !matches[0].closest('[inert], [aria-disabled="true"]'),
+        '业务控件被禁用 ' + selector);
+  return matches[0];
+}
+function observePresentation(c, el) {
+  const row = route(win().location.hash);
+  const dialog = el.closest('dialog[open], [role=dialog], [role=alertdialog]');
+  const drawer = el.closest('[data-drawer]');
+  for (const item of model.interactions.filter(i => i.cases.includes(c.id))) {
+    if (item.page && item.page !== row?.page) continue;
+    const kind = item.presentation;
+    if ((kind === 'page' && !dialog && !drawer && el.closest('[data-route]')?.dataset.route === row?.key) ||
+        (kind === 'drawer' && drawer) ||
+        (['modal', 'confirm'].includes(kind) && dialog && !drawer) ||
+        (kind === 'inline' && !dialog && !drawer)) {
+      presentations.add(item.id);
+    }
+  }
+}
+function assertion(step) {
+  if (step.hash !== undefined && win().location.hash !== step.hash) return false;
+  if (!step.selector) return true;
+  const matches = elements(step.selector);
+  if (step.count !== undefined && matches.length !== step.count) return false;
+  if (step.visible !== undefined && matches.some(visible) !== step.visible) return false;
+  if (step.text !== undefined && !matches.filter(visible).some(el => {
+    if (!el.innerText?.includes(step.text)) return false;
+    const copy = el.cloneNode(true);
+    copy.querySelectorAll('[data-case], [data-case-output], [data-demo], .case-demo').forEach(node => node.remove());
+    return copy.textContent.includes(step.text);
+  })) return false;
+  if (step.value !== undefined && (matches.length !== 1 || matches[0].value !== step.value)) return false;
+  if (step.checked !== undefined && (matches.length !== 1 || matches[0].checked !== step.checked)) return false;
+  return true;
+}
+function storageSnapshot() {
+  return [win().localStorage, win().sessionStorage].map(storage => ({...storage}));
+}
+function restoreStorage(snapshot) {
+  [win().localStorage, win().sessionStorage].forEach((storage, index) => {
+    storage.clear();
+    for (const [key, value] of Object.entries(snapshot[index])) storage.setItem(key, value);
+  });
+}
+async function openBusinessRoute(key) {
+  await loaded(() => { frame.src = '/preview/index.html?walk=' + Date.now() + key; });
+  const picker = doc().querySelector('select[data-role]');
+  if (model.roles.length > 1 && picker?.value !== role) {
+    picker.value = role;
+    picker.dispatchEvent(new (win().Event)('change', {bubbles:true}));
+  }
+  if (win().location.hash !== key) win().location.hash = key;
+  await until(() => win().location.hash === key && visible(doc().querySelector('[data-route="' + key + '"]')),
+              '未能打开业务场景地址 ' + key);
+  await pause(60);
+}
+async function businessCase(c, row) {
+  const snapshot = storageSnapshot();
+  try {
+    await openBusinessRoute(c.walkthrough.start || row.key);
+    for (const step of c.walkthrough.steps) {
+      current = c.id + ' ' + step.action + ' ' + (step.selector || step.hash || '');
+      if (['click', 'fill', 'select', 'check'].includes(step.action)) {
+        await until(() => elements(step.selector).some(visible), '缺少业务控件 ' + step.selector);
+        const el = control(step.selector);
+        observePresentation(c, el);
+        if (step.action === 'click') click(el, step.selector);
+        if (step.action === 'fill') {
+          check((el instanceof win().HTMLInputElement || el instanceof win().HTMLTextAreaElement) &&
+                !el.readOnly && !['checkbox', 'radio', 'file', 'hidden'].includes(el.type), '不能填写 ' + step.selector);
+          el.focus();
+          el.value = step.value;
+          el.dispatchEvent(new (win().Event)('input', {bubbles:true}));
+        }
+        if (step.action === 'select') {
+          check(el instanceof win().HTMLSelectElement &&
+                [...el.options].some(o => o.value === step.value && !o.disabled), '不存在可选项 ' + step.value);
+          el.value = step.value;
+          el.dispatchEvent(new (win().Event)('change', {bubbles:true}));
+        }
+        if (step.action === 'check') {
+          check(['checkbox', 'radio'].includes(el.type), '不是选择控件 ' + step.selector);
+          if (el.checked !== step.checked) click(el, step.selector);
+          check(el.checked === step.checked, '选择状态未更新 ' + step.selector);
+        }
+        await pause(60);
+      } else if (step.action === 'assert') {
+        await until(() => assertion(step), '业务断言失败 ' + JSON.stringify(step));
+      } else if (step.action === 'reload') {
+        await loaded(() => win().location.reload());
+        await pause(60);
+      } else if (step.action === 'back' || step.action === 'forward') {
+        win().history[step.action]();
+        await pause(100);
+      } else if (step.action === 'wait') {
+        check(step.ms >= 0 && step.ms <= 5000, '等待时间超出范围');
+        await pause(step.ms);
+      }
+      layout();
+    }
+    behaviorCases.add(c.id);
+  } finally {
+    // 每条用例从进入前的浏览器存储恢复，避免写操作污染后续角色和视口。
+    restoreStorage(snapshot);
+    await openBusinessRoute(row.key);
+  }
+}
+async function exercise(row) {
   for (const f of model.flows.filter(f => f.actor === role && f.page === row.page)) {
     for (const c of model.acceptance.filter(c => c.flow === f.id)) {
+      if (cases.has(c.id)) continue;
+      if (c.walkthrough) {
+        await businessCase(c, row);
+        cases.add(c.id);
+        continue;
+      }
+      const panel = view(row);
       const button = panel.querySelector('[data-case="' + c.id + '"]');
       const before = panel.innerText;
       click(button, c.id);
@@ -79,6 +211,7 @@ function exercise(row, panel) {
       check(results.some(el => el.dataset.state === (c.state || 'success') && el.innerText.includes(c.feedback || c.then)),
             c.id + ' 未显示预期的模拟反馈');
       cases.add(c.id);
+      demoCases.add(c.id);
       layout();
     }
   }
@@ -95,12 +228,19 @@ async function historyStep(method, target) {
   view(target);
 }
 async function explore(row) {
-  const panel = view(row);
-  exercise(row, panel);
+  view(row);
+  await exercise(row);
   const children = model.routes.filter(r => r.parent === row.key && allowed(r));
   const shortcuts = row.links.map(link => route(link.key)).filter(allowed);
   for (const target of [...shortcuts, ...children]) {
-    const anchors = [...view(row).querySelectorAll('a[href="' + target.key + '"]')].filter(visible);
+    const entries = () => [...view(row).querySelectorAll('a[href="' + target.key + '"]')].filter(visible);
+    if (target.parent === row.key && target.reveal && !entries().length) {
+      const tab = control(target.reveal);
+      check(view(row).contains(tab), '展开控件不在父页面 ' + target.reveal);
+      click(tab, target.reveal);
+      await until(() => entries().length, '展开后缺少入口 ' + target.key);
+    }
+    const anchors = entries();
     check(anchors.length === 1, '入口缺失或重复 ' + target.key);
     follow(anchors[0], target);
     if (frame.width === '1440' && (shortcuts.includes(target) || Object.keys(target.params).length || page(target).kind === 'step')) {
@@ -125,9 +265,12 @@ async function run() {
     await loaded(() => { frame.src = '/preview/index.html?width=' + width; });
     check(win().innerWidth === width, '窗口宽度不符');
     cases.clear();
+    behaviorCases.clear();
+    demoCases.clear();
+    presentations.clear();
     for (const actor of model.roles) {
       role = actor.id;
-      const picker = doc().querySelector('[data-role]');
+      const picker = doc().querySelector('select[data-role]');
       if (model.roles.length > 1) {
         check(visible(picker), '缺少模拟角色切换');
         picker.value = role;
@@ -150,7 +293,12 @@ async function run() {
       }
     }
     check(model.acceptance.every(c => cases.has(c.id)), '存在未覆盖的场景');
+    for (const item of model.interactions) {
+      check(presentations.has(item.id), item.id + ' 未在 ' + item.presentation + ' 中操作业务控件');
+    }
   }
-  return {widths:model.widths, roles:model.roles.map(r => r.id), cases:model.acceptance.map(c => c.id)};
+  return {widths:model.widths, roles:model.roles.map(r => r.id), cases:model.acceptance.map(c => c.id),
+    behavior_cases:model.acceptance.filter(c => behaviorCases.has(c.id)).map(c => c.id),
+    demo_cases:model.acceptance.filter(c => demoCases.has(c.id)).map(c => c.id)};
 }
 run().catch(error => ({error: String(error)})).then(result => fetch('/result', {method:'POST', body:JSON.stringify(result)}));
