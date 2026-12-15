@@ -55,6 +55,8 @@ sean_build_command --adopt --blueprint "$BLUEPRINT" --collab --scaffold-only \
 
 从原话提取使用者、首版核心操作、数据持久化、权限和验收条件。只集中询问会改变业务或工程选择且没有合理默认值的问题。信息足够时生成方案。用 `scope.in` 和 `scope.out` 写明范围，记录默认假设和未解决的外部依赖。不要把默认值写成用户签署的 `FROZEN`。
 
+新建 Web、APP 或改版时读取[页面与原型指南](navigation.md)。先从用户任务推导各角色的主导航、对象详情、子模块、流程和返回路径。给每个页面写 `kind`，子页写 `parent`，按需写入对象样例与快捷入口。梳理跨模块跳转和刷新后的对象定位，写入对应的验收用例。`flows[].depends_on` 只安排开发顺序。普通接入、CLI 和服务无需补页面树。
+
 以 `schemas/project-blueprint.schema.json` 为字段契约，为本次请求生成独立蓝图。每条 `flows` 都有角色可访问的页面和至少一个验收场景。每条 `acceptance` 用 `A1`、`A2` 等编号，写清前提、用户动作和可观察结果。新增、权限限制、失败分支和重启后持久化按需要分别列出。蓝图里的角色不会自动生成权限逻辑。按业务顺序排列流程。可用 `flows[].depends_on` 列出前置流程 ID，省略时依次执行，空数组表示无依赖。用相同 ID 关联技术计划、任务进度、回归与交接。
 
 - Web 参考 `profiles/web-fullstack/examples/todo/blueprint.json`。`type` 用 `web`，`profile` 用 `web-fullstack`，保留 `delivery.health_url`。
@@ -84,8 +86,8 @@ sean_build_command --blueprint "$BLUEPRINT" --collab --scaffold-only
 ## 继续与反馈
 
 1. 收到「等待确认」即使退出码是 0，也只能展示当前稿、接受修改和等待用户答复。普通的“继续”只恢复进度。状态中已有相同的未完成变更时，接着完成它，避免重复快照。已有未实施的反馈时先修订对应文件，再提审。其余未完成工作按阶段用 `sean_build_command --resume --scaffold-only` 取得下一稿或继续实施。
-2. `plan` 展示 `docs/project/blueprint.md` 和版本号，概括用户、目标、核心路径、权限、数据、首版边界和可验证结果。逐项核对角色、页面、流程与验收用例的对应关系。明确假设和未决项。接入仓库同时列出原生命令、成功标记和受管文件。
-3. `prototype` 在 `prototype/<name>/index.html` 提供离线草稿。结合真实场景定制页面、示例数据、成功及异常状态、移动端布局与交互。检查按钮、切换、返回、死链，实际点通关键路径。生成的字段表和结果提示只供起步，不能代替产品 UI 或业务验证。修改后 `sean_project_command review`，向用户提供入口文件、走查路径和新版本。
+2. `plan` 展示 `docs/project/blueprint.md` 和版本号，概括用户、目标、核心路径、权限、数据、首版边界和可验证结果。用紧凑的树展示页面归属，举例说明从哪进入具体对象、完成后回到哪。核对角色、页面、流程与验收用例的对应关系。明确假设和未决项。接入仓库同时列出原生命令、成功标记和受管文件。
+3. `prototype` 在 `prototype/<name>/index.html` 生成离线初稿。按[页面与原型指南](navigation.md)定制符合产品场景的高保真界面并亲自操作。每次定制后运行 `sean_project_command review`，检查浏览器结果并修复。仅向用户展示最终待审版本、入口、体验路径与未覆盖项。`--auto` 也执行定制、走查和复测，然后直接开发。原型模拟不能替代业务验收。
 4. `technical` 以 `docs/project/implementation.md` 为底稿。落实技术选型、权限边界、数据迁移、模块依赖、测试和交付风险。按需补充后 `sean_project_command review`。部署或设备限制单列。
 5. `delivery` 在严格模式中，展示 `sean_project_command status` 的验收结果、实际可体验内容、变更范围和仍未验证之处。用户确认后执行 `sean_build_command --resume`，复用同一份有效证据打包。源码或 APK 变化后先重验，重新提交审核。
 

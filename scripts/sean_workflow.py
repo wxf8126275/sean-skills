@@ -7,6 +7,8 @@ from pathlib import Path
 
 import sean_planning as planning
 import sean_project as project
+import sean_navigation as navigation
+import sean_walkthrough as walkthrough
 
 STAGES = ('plan', 'prototype', 'technical', 'delivery')
 MODES = {'collab': STAGES[:2], 'strict': STAGES, 'auto': ()}
@@ -76,6 +78,18 @@ def digest(value) -> str:
     return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
+def check_prototype(root: Path, flow: dict, data: dict, *, prepare: bool) -> None:
+    files = planning.prototype_files(root, data)
+    key = digest([data, [(p.relative_to(root).as_posix(), project.file_checksum(p)) for p in files]])
+    old = flow.get('prototype_check', {})
+    if old.get('digest') == key and (old['status'] == 'pass' or not prepare):
+        return
+    if not prepare:
+        raise ValueError('原型走查已过期，请重新 review')
+    result = walkthrough.check(data, root / planning.prototype_dir(data), files)
+    flow['prototype_check'] = dict(result, digest=key, at=project.now_iso())
+
+
 def signature(root: Path, state: dict, data: dict, stage: str) -> str:
     if stage == 'plan':
         rendered = project.project_paths(root).blueprint_md.read_text(encoding='utf-8')
@@ -138,6 +152,16 @@ def next_gate(root: Path, state: dict, *, delivery=False, prepare=False, for_cha
                 state['title'] = data['title']
             elif stage in ('prototype', 'technical'):
                 planning.ensure_draft(root, flow, stage, data)
+        if (stage == 'prototype' and navigation.structured(data) and not for_change
+                and (prepare or stage not in stages)):
+            try:
+                check_prototype(root, flow, data, prepare=prepare)
+            except (OSError, ValueError):
+                if prepare:
+                    # 保留已写入草稿的指纹。重试时仍能识别用户定制，不能发布未走查版本。
+                    flow.pop('prototype_check', None)
+                    project.save_project(root, state)
+                raise
         if stage not in stages and not (stage == 'plan' and changed_cases(flow, data)):
             continue
         if (adopted and flow['mode'] == 'auto' and stage == 'plan' and not changed_cases(flow, data)
@@ -174,6 +198,9 @@ def review(root: Path, *, delivery=False) -> dict | None:
         stage, value = gate
         last = pending(flow)
         if last and (last['stage'], last['digest']) == gate:
+            if stage == 'prototype' and last.get('walkthrough') != flow.get('prototype_check'):
+                last['walkthrough'] = flow['prototype_check']
+                project.save_project(root, state)
             return last
         invalidate(flow, stage)
         data = project.load_blueprint(root)
@@ -183,6 +210,8 @@ def review(root: Path, *, delivery=False) -> dict | None:
             entry['blueprint'] = data
             entry['changed_cases'] = changed_cases(flow, data)
             entry['previous'] = [case for case in flow.get('protected', []) if case['id'] in entry['changed_cases']]
+        if stage == 'prototype' and navigation.structured(data):
+            entry['walkthrough'] = flow['prototype_check']
         flow['reviews'].append(entry)
         flow['phase'] = stage.upper() + '_REVIEW'
         if stage != 'delivery':
@@ -206,6 +235,12 @@ def clear_evidence(state: dict) -> None:
 
 def describe(entry: dict) -> str:
     summary = f"等待确认 {entry['stage']} {entry['version']}  {entry['artifact']}"
+    report = entry.get('walkthrough')
+    if report and report['status'] == 'pass':
+        summary += (f"\n浏览器原型走查通过 · {report['routes']} 个地址 · {len(report['roles'])} 个角色 · "
+                    f"{len(report['cases'])} 个模拟场景 · {report['widths']} px，业务仍需验收")
+    elif report:
+        summary += '\n浏览器原型未走查，' + report['reason']
     if entry.get('changed_cases'):
         summary += '\n已修改或删除的验收场景，请逐项确认 ' + ' '.join(entry['changed_cases'])
         current = {c['id']: c for c in entry['blueprint']['acceptance']}
@@ -214,9 +249,9 @@ def describe(entry: dict) -> str:
             if name not in current:
                 summary += f"\n{name} 删除  {old['given']} → {old['when']} → {old['then']}"
                 continue
-            for key in ('flow', 'given', 'when', 'then'):
-                if old[key] != current[name][key]:
-                    summary += f"\n{name} {key}  {old[key]} → {current[name][key]}"
+            for key in ('flow', 'given', 'when', 'then', 'action', 'confirm', 'state', 'feedback'):
+                if old.get(key) != current[name].get(key):
+                    summary += f"\n{name} {key}  {old.get(key, '无')} → {current[name].get(key, '无')}"
     return summary
 
 

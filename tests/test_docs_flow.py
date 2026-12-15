@@ -31,7 +31,7 @@ class DocFlowCase(unittest.TestCase):
             removed = re.findall(r'(?i)sean (?:start|group|design|proto|plan|run|init|adjust|enhance|bug|redesign)\b', text)
             self.assertEqual(removed, [], path)
             self.assertTrue('已有' in text and '接入' in text, path)
-        self.assertIn('version: "6.0.0"', self.read('SKILL.md'))
+        self.assertIn('version: "6.1.0"', self.read('SKILL.md'))
 
     def test_no_dangling_command_references(self) -> None:
         """任何文档不得再引导用户执行已删除的命令。"""

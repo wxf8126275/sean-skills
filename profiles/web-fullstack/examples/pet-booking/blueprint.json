@@ -28,7 +28,8 @@
       "purpose": "登记并查看状态",
       "roles": [
         "owner"
-      ]
+      ],
+      "kind": "main"
     },
     {
       "id": "desk",
@@ -36,7 +37,8 @@
       "purpose": "处理待确认记录",
       "roles": [
         "staff"
-      ]
+      ],
+      "kind": "main"
     }
   ],
   "flows": [
@@ -50,7 +52,12 @@
         "提交预约",
         "查看状态"
       ],
-      "acceptance": "新预约显示为待确认，门店处理后显示为已确认"
+      "acceptance": "新预约显示为待确认，门店处理后显示为已确认",
+      "entity": "booking",
+      "example": {
+        "pet_name": "松果",
+        "visit_date": "2030-06-15"
+      }
     },
     {
       "id": "confirm",
@@ -61,7 +68,12 @@
         "查看待确认的预约",
         "确认到店时间"
       ],
-      "acceptance": "确认状态持久化"
+      "acceptance": "确认状态持久化",
+      "entity": "booking",
+      "example": {
+        "pet_name": "松果",
+        "visit_date": "2030-06-15"
+      }
     }
   ],
   "data": {
@@ -107,21 +119,27 @@
       "flow": "request",
       "given": "预约登记页",
       "when": "提交宠物昵称和日期",
-      "then": "显示待确认的预约"
+      "then": "显示待确认的预约",
+      "action": "提交预约",
+      "feedback": "预约待确认"
     },
     {
       "id": "A2",
       "flow": "confirm",
       "given": "门店有待确认的预约",
       "when": "管理员点击确认",
-      "then": "预约变为已确认"
+      "then": "预约变为已确认",
+      "action": "确认到店时间",
+      "feedback": "预约已确认"
     },
     {
       "id": "A3",
       "flow": "request",
       "given": "门店已经确认",
       "when": "重新打开预约登记",
-      "then": "主人看见已确认状态"
+      "then": "主人看见已确认状态",
+      "action": "查看处理进度",
+      "feedback": "门店已确认预约"
     }
   ],
   "delivery": {

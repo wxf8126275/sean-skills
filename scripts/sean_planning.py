@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import html
+import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -10,6 +11,7 @@ from pathlib import Path
 import sean_project as project
 import sean_dispatch as dispatch
 import sean_proto
+import sean_navigation as navigation
 
 TECHNICAL = 'docs/project/implementation.md'
 
@@ -96,34 +98,15 @@ def handoff(data: dict, verification: dict, flow: dict) -> str:
 
 
 def prototype(blueprint: dict) -> str:
-    """离线走查草稿。页面、字段和各动作的预期结果全部来自蓝图。"""
-    esc = html.escape
-    nav, pages = [], []
-    fields = []
-    for entity in blueprint['data']['entities']:
-        fields.append(f"<legend>{esc(entity['label'])}</legend>")
-        for field in entity['fields']:
-            kind = {'boolean': 'checkbox', 'number': 'number', 'integer': 'number',
-                    'date': 'date'}.get(field['type'], 'text')
-            fields.append(f'<label>{esc(field["label"])}<input type="{kind}"></label>')
-    for i, page in enumerate(blueprint['pages']):
-        target = 'page-' + page['id']
-        name = esc(page['name'])
-        nav.append(f'<button data-page="{target}" aria-pressed="{str(i == 0).lower()}">{name}</button>')
-        pages.append(f'<section id="{target}" {"hidden" if i else ""}><h2>{name}</h2><p>{esc(page["purpose"])}</p>')
-        for flow in blueprint['flows']:
-            if flow['page'] != page['id']:
-                continue
-            pages.append(f'<h3>{esc(flow["name"])}</h3><ol>')
-            pages.extend(f'<li>{esc(step)}</li>' for step in flow['steps'])
-            pages.append('</ol><fieldset>' + ''.join(fields) + '</fieldset>')
-            for case in blueprint['acceptance']:
-                if case['flow'] == flow['id']:
-                    pages.append(f'<button data-result="{esc(case["then"])}">{esc(case["when"])}</button>')
-        pages.append('</section>')
-    template = (project.SKILL_ROOT / 'templates/project-prototype.html').read_text(encoding='utf-8')
-    values = {'TITLE': esc(blueprint['title']), 'NAV': '\n'.join(nav), 'PAGES': '\n'.join(pages),
-              'WIDTH': '420' if blueprint['type'] == 'app' else '780'}
+    """生成一个可离线打开的原型，只嵌入页面交互所需数据。"""
+    model = {k: blueprint[k] for k in ('name', 'roles', 'pages', 'flows', 'acceptance')}
+    model.update(routes=navigation.routes(blueprint), entities=blueprint['data']['entities'])
+    templates = project.SKILL_ROOT / 'templates'
+    template = (templates / 'project-prototype.html').read_text(encoding='utf-8')
+    values = {'TITLE': html.escape(blueprint['title']), 'TYPE': blueprint['type'],
+              'MODEL': json.dumps(model, ensure_ascii=False).replace('<', r'\u003c'),
+              'STYLE': (templates / 'project-prototype.css').read_text(encoding='utf-8'),
+              'SCRIPT': (templates / 'project-prototype.js').read_text(encoding='utf-8')}
     return re.sub(r'\{\{(\w+)\}\}', lambda match: values[match[1]], template)
 
 
@@ -144,6 +127,9 @@ def ensure_draft(root: Path, flow: dict, stage: str, blueprint: dict) -> None:
     current = project.file_checksum(path)
     if current and current != drafts.get(stage):
         return
+    if current and is_proto and not navigation.structured(blueprint) and not flow.get('prototype_template'):
+        # 升级技能本身不应改写 v6.0 待审或已审稿。
+        return
     if not current and stage in drafts:
         raise ValueError(f'缺少 {rel}，请恢复或补齐后再审核')
     contents = prototype(blueprint) if is_proto else technical_plan(blueprint)
@@ -152,6 +138,8 @@ def ensure_draft(root: Path, flow: dict, stage: str, blueprint: dict) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(contents, encoding='utf-8')
     drafts[stage] = checksum
+    if is_proto:
+        flow['prototype_template'] = '6.1'
 
 
 def prototype_files(root: Path, blueprint: dict) -> list[Path]:

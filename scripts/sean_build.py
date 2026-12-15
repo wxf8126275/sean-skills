@@ -213,6 +213,9 @@ def main(argv: list[str] | None = None) -> int:
         if entry:
             print(workflow.describe(entry))
             return 0
+        report = sean_project.load_project(root).get('workflow', {}).get('prototype_check', {})
+        if report.get('status') == 'skipped':
+            print('浏览器原型未走查，' + report['reason'])
         prepare(root)
         if args.scaffold_only:
             project = sean_project.load_project(root)

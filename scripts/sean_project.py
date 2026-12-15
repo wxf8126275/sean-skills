@@ -30,6 +30,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+import sean_navigation as navigation
+
 SKILL_ROOT = Path(__file__).resolve().parent.parent
 PROFILES_DIR = SKILL_ROOT / "profiles"
 SCHEMA_FILE = SKILL_ROOT / "schemas" / "project-blueprint.schema.json"
@@ -301,7 +303,17 @@ def validate_blueprint(root: Path, data: dict) -> list[str]:
         for role in page["roles"]:
             if role not in roles:
                 errors.append(f"$.pages[{page['id']}].roles: 未知角色 {role}")
+    try:
+        navigation.routes(data)
+    except ValueError as exc:
+        errors.append(f'$.pages: {exc}')
+    fields = {e['name']: {f['name'] for f in e['fields']} for e in data['data']['entities']}
     for flow in data["flows"]:
+        if 'entity' in flow and flow['entity'] not in fields:
+            errors.append(f"$.flows[{flow['id']}].entity: 未知实体 {flow['entity']}")
+        for key in flow.get('example', {}):
+            if key not in fields.get(flow.get('entity'), set()):
+                errors.append(f"$.flows[{flow['id']}].example: 未匹配实体字段 {key}")
         if flow["actor"] not in roles:
             errors.append(f"$.flows[{flow['id']}].actor: 未知角色 {flow['actor']}")
         if flow["page"] not in pages:
@@ -371,6 +383,7 @@ def render_markdown(data: dict) -> str:
         for p in data["pages"]
     ]
 
+    lines += navigation.markdown(data)
     lines += ["", "## 核心流程", ""]
     deps = dependencies(data)
     for flow in data["flows"]:
@@ -406,6 +419,13 @@ def render_markdown(data: dict) -> str:
         f"| `{a['id']}` | `{a['flow']}` | {_cell(a['given'])} | {_cell(a['when'])} | {_cell(a['then'])} |"
         for a in data["acceptance"]
     ]
+    labels = {'action': '操作', 'confirm': '确认', 'state': '状态', 'feedback': '反馈'}
+    previews = [a for a in data['acceptance'] if labels.keys() & a.keys()]
+    if previews:
+        lines += ['', '### 原型模拟反馈', '']
+        for case in previews:
+            values = [f'{label} {case[key]}' for key, label in labels.items() if key in case]
+            lines.append(f"- {case['id']} · " + ' · '.join(values))
 
     lines += ["", "## 交付", "", f"- 运行命令 `{data['delivery']['start_command']}`"]
     if "health_url" in data["delivery"]:

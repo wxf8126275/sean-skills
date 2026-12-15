@@ -275,6 +275,12 @@ class BuildCase(unittest.TestCase):
         self.assertEqual(self.project()["status"], "BLOCKED")
         self.assertFalse((self.root / "docs/.sean/delivery.zip").exists())
 
+    def test_single_page_scaffold_reports_unavailable_browser(self):
+        with patch.dict(os.environ, {"SEAN_BROWSER": "no-such-sean-browser"}):
+            output = self.cli("--example", "todo", "--scaffold-only")
+        self.assertIn("原型未走查", output)
+        self.assertIn("SEAN_BROWSER", output)
+
     @unittest.skipUnless(BROWSER, "浏览器集成测试需要 Chrome 或 Chromium")
     def test_custom_blueprint_end_to_end_with_packaged_assets(self):
         data = sample_blueprint()
