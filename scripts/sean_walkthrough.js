@@ -1,10 +1,13 @@
 // 由独立检查页驱动 iframe。预期来自已审核的蓝图，不读取原型内部的模型或路由函数。
 const frame = document.createElement('iframe');
-frame.height = '920';
 const doc = () => frame.contentDocument;
 const win = () => frame.contentWindow;
 const page = row => model.pages.find(p => p.id === row.page);
 const route = key => model.routes.find(row => row.key === key);
+function standalone(row) {
+  while (row?.parent) row = route(row.parent);
+  return row && page(row).kind === 'entry';
+}
 const visible = el => el && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden';
 const cases = new Set();
 const behaviorCases = new Set();
@@ -22,6 +25,29 @@ function check(value, message) {
 function layout() {
   for (const el of doc().querySelectorAll('html, body, main, nav, header, dialog, [data-route]')) {
     if (visible(el)) check(el.scrollWidth <= el.clientWidth + 1, el.tagName + ' 存在横向溢出');
+  }
+  const row = route(win().location.hash);
+  if (standalone(row)) {
+    check(![...doc().querySelectorAll('[data-main], #menu, #rail')].some(visible), '独立入口不应显示业务导航');
+  } else if (row) {
+    for (const link of doc().querySelectorAll('header a, nav a, [data-main] a, [data-entry] a')) {
+      check(!visible(link) || !standalone(route(link.hash)), '业务导航混入独立入口 ' + link.hash);
+    }
+  }
+  if (win().innerWidth > 400) return;
+  const main = doc().querySelector('[data-main]');
+  if (!visible(main)) return;
+  const items = [...main.querySelectorAll('a')].filter(visible);
+  let bar = main;
+  while (bar && getComputedStyle(bar).position !== 'fixed') bar = bar.parentElement;
+  const bottom = bar && Math.abs(bar.getBoundingClientRect().bottom - win().innerHeight) <= 1 &&
+    bar.getBoundingClientRect().top > win().innerHeight / 2;
+  for (const item of items) {
+    const box = item.getBoundingClientRect();
+    check(box.width >= 44 && box.height >= 44, '手机导航触控区域过小 ' + item.hash);
+    if (bottom) check(Math.abs(box.top - items[0].getBoundingClientRect().top) <= 1 &&
+      box.left >= 0 && box.right <= win().innerWidth && box.bottom <= win().innerHeight,
+      '手机底部导航换行或超出视口 ' + item.hash);
   }
 }
 function click(el, label) {
@@ -60,13 +86,13 @@ function menu(root, roots) {
   const toggle = doc().querySelector('#menu');
   if (visible(toggle) && toggle.getAttribute('aria-expanded') !== 'true') click(toggle, '展开菜单');
   const main = doc().querySelector('[data-main]');
-  check(main, '缺少主导航 data-main');
   if (roots.length > 1 || visible(main)) {
+    check(main, '缺少主导航 data-main');
     const actual = [...main.querySelectorAll('a')].filter(visible).map(a => a.hash).sort();
-    const expected = roots.filter(r => !page(r).kind || page(r).kind === 'main').map(r => r.key).sort();
+    const expected = roots.map(r => r.key).sort();
     check(JSON.stringify(actual) === JSON.stringify(expected), '主导航层级或角色错误 ' + actual);
     layout();
-    follow(doc().querySelector('[data-main] a[href="' + root.key + '"], [data-entry] a[href="' + root.key + '"]'), root);
+    follow(main.querySelector('a[href="' + root.key + '"]'), root);
   } else view(root);
 }
 async function until(test, message) {
@@ -126,13 +152,26 @@ function restoreStorage(snapshot) {
     for (const [key, value] of Object.entries(snapshot[index])) storage.setItem(key, value);
   });
 }
-async function openBusinessRoute(key) {
-  await loaded(() => { frame.src = '/preview/index.html?walk=' + Date.now() + key; });
+function prepareActor(entry) {
+  // 仅改变隔离环境的演示身份，地址、权限、操作结果仍从真实页面检查。
+  const detail = {role, entry, applied:false};
+  win().dispatchEvent(new (win().CustomEvent)('sean:role', {detail}));
+  if (detail.applied) {
+    check(![...doc().querySelectorAll('select[data-role]')].some(visible), '不应展示模拟角色下拉框');
+    return;
+  }
+  // 兼容旧定制稿，不要求新原型创建下拉框。
   const picker = doc().querySelector('select[data-role]');
-  if (model.roles.length > 1 && picker?.value !== role) {
+  if (model.roles.length > 1) {
+    check(picker, '多角色原型未响应 sean:role');
     picker.value = role;
     picker.dispatchEvent(new (win().Event)('change', {bubbles:true}));
+    check(doc().querySelector('select[data-role]')?.value === role, '角色切换失败');
   }
+}
+async function openBusinessRoute(key) {
+  await loaded(() => { frame.src = '/preview/index.html?walk=' + Date.now() + key; });
+  prepareActor(standalone(route(key)));
   if (win().location.hash !== key) win().location.hash = key;
   await until(() => win().location.hash === key && visible(doc().querySelector('[data-route="' + key + '"]')),
               '未能打开业务场景地址 ' + key);
@@ -304,6 +343,7 @@ async function run() {
   document.body.append(frame);
   for (const width of model.widths) {
     frame.width = String(width);
+    frame.height = String(width === 320 ? 568 : width === 390 ? 844 : 920);
     await loaded(() => { frame.src = '/preview/index.html?width=' + width; });
     check(win().innerWidth === width, '窗口宽度不符');
     cases.clear();
@@ -313,16 +353,21 @@ async function run() {
     journeyResults = [];
     for (const actor of model.roles) {
       role = actor.id;
-      const picker = doc().querySelector('select[data-role]');
-      if (model.roles.length > 1) {
-        check(visible(picker), '缺少模拟角色切换');
-        picker.value = role;
-        picker.dispatchEvent(new Event('change', {bubbles:true}));
-        check(picker.value === role, '角色切换失败');
-      }
       const roots = model.routes.filter(r => !r.parent && allowed(r));
-      for (const root of roots) {
-        menu(root, roots);
+      for (const root of roots.filter(standalone)) {
+        current = root.key;
+        await openBusinessRoute(root.key);
+        await loaded(() => win().location.reload());
+        await explore(root);
+      }
+      const business = roots.filter(r => !standalone(r));
+      if (business.length) {
+        // 无身份模拟的单角色原型也能从独立入口切回默认业务模块。
+        if (standalone(route(win().location.hash))) await openBusinessRoute(business[0].key);
+        else prepareActor(false);
+      }
+      for (const root of business) {
+        menu(root, business);
         await explore(root);
       }
       const forbidden = model.routes.find(r => !allowed(r));

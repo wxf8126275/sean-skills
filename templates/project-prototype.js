@@ -5,11 +5,11 @@
   const pages = new Map(model.pages.map(p => [p.id, p]));
   const routes = new Map(model.routes.map(row => [row.key, row]));
   const pageOf = row => pages.get(row.page);
-  const picker = $('[data-role]');
+  let role = model.roles[0].id;
   const overlay = $('#overlay');
   const confirm = $('#confirm');
   const savedRole = 'sean-role-' + model.name;
-  const allows = row => row && (row.roles || pageOf(row).roles).includes(picker.value);
+  const allows = row => row && (row.roles || pageOf(row).roles).includes(role);
   const home = () => model.routes.find(row => allows(row) && !row.parent && pageOf(row).kind !== 'entry')
     || model.routes.find(row => allows(row) && !row.parent);
 
@@ -36,16 +36,22 @@
   }
   function navigation(row) {
     setMenu(false);
-    const main = $('[data-main]'), entry = $('[data-entry]');
+    const main = $('[data-main]');
     main.replaceChildren();
-    entry.replaceChildren();
     const root = chain(row)[0];
-    for (const item of model.routes.filter(r => !r.parent && allows(r))) {
+    const standalone = root && pageOf(root).kind === 'entry';
+    const items = standalone ? [] : model.routes.filter(r => !r.parent && allows(r) && pageOf(r).kind !== 'entry');
+    for (const item of items) {
       const anchor = link(item, item.label);
       if (root === item) anchor.setAttribute('aria-current', 'page');
-      (pageOf(item).kind === 'entry' ? entry : main).append(anchor);
+      main.append(anchor);
     }
-    $('#shell').classList.toggle('single', main.childElementCount + entry.childElementCount < 2);
+    const shell = $('#shell');
+    shell.classList.toggle('standalone', Boolean(standalone));
+    shell.classList.toggle('single', items.length < 2);
+    // 窄屏只将能放进一行的短标题放到底部，长标题或更多模块使用折叠菜单。
+    shell.classList.toggle('compact', items.length >= 2 && items.length <= 5 &&
+      items.every(item => Array.from(item.label).length * 13 + 8 <= 300 / items.length));
   }
   function destinations(row, panel) {
     const page = pageOf(row);
@@ -64,7 +70,7 @@
       grid.append(card);
     }
     if (grid.childElementCount) panel.append(grid);
-    else if (model.pages.some(p => p.parent === page.id && p.roles.includes(picker.value))) {
+    else if (model.pages.some(p => p.parent === page.id && p.roles.includes(role))) {
       panel.append(node('p', '暂无记录', 'empty'));
     }
   }
@@ -146,7 +152,7 @@
     }
     panel.append(banner);
     destinations(row, panel);
-    for (const flow of model.flows.filter(f => f.page === row.page && f.actor === picker.value)) {
+    for (const flow of model.flows.filter(f => f.page === row.page && f.actor === role)) {
       panel.append(activity(flow));
     }
     return panel;
@@ -176,17 +182,20 @@
     if (key !== location.hash) history.pushState(null, '', key);
     render();
   }
-  for (const role of model.roles) picker.add(new Option(role.name, role.id));
-  picker.hidden = model.roles.length === 1;
   try {
     const last = sessionStorage.getItem(savedRole);
-    if (model.roles.some(r => r.id === last)) picker.value = last;
+    if (model.roles.some(r => r.id === last)) role = last;
   } catch { /* 本地文件可能禁用存储 */ }
-  picker.onchange = () => {
-    try { sessionStorage.setItem(savedRole, picker.value); } catch { /* 只保留本页 */ }
-    history.replaceState(null, '', home()?.key || '#');
+  // 仅供离线原型走查，产品界面不提供角色切换控件。
+  window.addEventListener('sean:role', ({detail}) => {
+    if (!model.roles.some(r => r.id === detail?.role)) return;
+    role = detail.role;
+    try { sessionStorage.setItem(savedRole, role); } catch { /* 只保留本页 */ }
+    const start = detail.entry && model.routes.find(r => !r.parent && allows(r) && pageOf(r).kind === 'entry');
+    history.replaceState(null, '', (start || home())?.key || '#');
     render();
-  };
+    detail.applied = true;
+  });
   $('#menu').onclick = () => setMenu($('#menu').getAttribute('aria-expanded') === 'false');
   document.addEventListener('click', event => {
     const anchor = event.target.closest('a[data-page]');

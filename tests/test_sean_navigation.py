@@ -141,14 +141,19 @@ class NavigationCase(unittest.TestCase):
         entry = workflow.review(self.root)
         self.assertEqual(entry['stage'], 'prototype')
         report = entry['walkthrough']
-        self.assertEqual(report['widths'], [1440, 1024, 390])
+        self.assertEqual(report['widths'], [1440, 1024, 390, 320])
         self.assertEqual(report['roles'], ['user', 'admin'])
         self.assertIn('A2', report['cases'])
         self.assertIn('浏览器', workflow.describe(entry))
         with patch.dict(os.environ, {'SEAN_BROWSER': 'missing-browser'}):
             self.assertEqual(workflow.review(self.root), entry)
         original = self.path.read_text(encoding='utf-8')
-        for script in ['<style>@media(max-width:400px){body{min-width:790px}}</style>',
+        for script in ['<style>@media(max-width:330px){body{min-width:790px}}</style>',
+                       '<style>@media(max-width:330px){#rail a{min-height:0!important;height:24px!important}}</style>',
+                       '<style>@media(max-width:330px){[data-main] a:last-child{transform:translateY(6px)}}</style>',
+                       '<style>#shell.standalone #rail{display:block!important}</style>',
+                       '<header><a href="#login">登录</a></header>',
+                       '<select data-role><option>模拟身份</option></select>',
                        '<script>document.addEventListener("click",e=>e.stopImmediatePropagation(),true)</script>',
                        '<script>document.addEventListener("click",e=>{if(e.target.textContent==="取消")e.stopImmediatePropagation()},true)</script>',
                        '<style>.back{display:none}</style>',
@@ -173,6 +178,47 @@ class NavigationCase(unittest.TestCase):
         state = project.load_project(self.root)['workflow']
         self.assertEqual(state.get('drafts', {}).get('prototype'), project.file_checksum(self.path))
         self.assertNotIn('prototype_check', state)
+
+    @unittest.skipUnless(BROWSER, '需要 Chrome 或 Chromium')
+    def test_single_role_can_leave_entry_without_a_simulation_hook(self):
+        self.data['roles'].pop()
+        self.data['pages'].pop(1)
+        self.start()
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        html = planning.prototype(self.data).replace('sean:role', 'no-hook')
+        self.path.write_text(html, encoding='utf-8')
+        self.assertEqual(workflow.review(self.root)['walkthrough']['status'], 'pass')
+
+    @unittest.skipUnless(BROWSER, '需要 Chrome 或 Chromium')
+    def test_legacy_role_switch_survives_without_a_new_event_listener(self):
+        self.data = sample_blueprint()
+        for page in self.data['pages']:
+            page.update(kind='main')
+        self.start()
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        html = planning.prototype(self.data).replace('sean:role', 'old-event')
+        self.path.write_text(html + '''<select data-role><option>user</option><option>admin</option></select>
+            <script>document.querySelector('[data-role]').onchange = event =>
+              window.dispatchEvent(new CustomEvent('old-event', {detail:{role:event.target.value}}));
+            </script>''', encoding='utf-8')
+        self.assertEqual(workflow.review(self.root)['walkthrough']['status'], 'pass')
+
+    @unittest.skipUnless(BROWSER, '需要 Chrome 或 Chromium')
+    def test_distinct_entries_and_mobile_navigation_without_role_control(self):
+        self.data['pages'].append(dict(id='register', name='注册', purpose='创建账号',
+                                       roles=['user'], kind='entry', links=[dict(to='login', label='已有账号')]))
+        self.data['pages'][2]['links'] = [dict(to='register', label='新用户注册')]
+        self.start()
+        entry = workflow.review(self.root)
+        self.assertEqual(entry['walkthrough']['status'], 'pass')
+        original = self.path.read_text(encoding='utf-8')
+        self.assertNotIn('data-role', original)
+        self.assertNotIn('data-entry', original)
+        self.path.write_text(original + '''<style>
+          @media(max-width:400px) { #rail:not(.open) {display:none!important} }
+          </style>''', encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, '原型走查'):
+            workflow.review(self.root)
 
     @unittest.skipUnless(BROWSER, '需要 Chrome 或 Chromium')
     def test_entry_only_role_starts_at_root_when_children_are_listed_first(self):

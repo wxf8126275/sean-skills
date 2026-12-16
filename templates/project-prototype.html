@@ -2,7 +2,7 @@
 <html lang="zh-CN" data-platform="{{TYPE}}">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{{TITLE}} · 交互原型</title>
 <style>{{STYLE}}</style>
 </head>
@@ -11,11 +11,9 @@
   <header>
     <button id="menu" aria-expanded="false" aria-controls="rail">菜单</button>
     <strong class="brand">{{TITLE}}</strong>
-    <select data-role aria-label="模拟角色"></select>
   </header>
   <aside id="rail">
     <nav data-main aria-label="主导航"></nav>
-    <nav data-entry aria-label="独立入口"></nav>
   </aside>
   <main></main>
   <footer>交互原型 · 仅模拟演示，输入不保存</footer>

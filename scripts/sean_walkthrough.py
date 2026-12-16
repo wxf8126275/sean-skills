@@ -15,9 +15,9 @@ from urllib.parse import unquote, urlsplit
 
 import sean_navigation as navigation
 
-WIDTHS = [1440, 1024, 390]
+WIDTHS = [1440, 1024, 390, 320]
 CHECK = Path(__file__).resolve().with_name('sean_walkthrough.js')
-ENGINE_VERSION = '6.3'
+ENGINE_VERSION = '6.4'
 
 
 def engine_fingerprint() -> str:

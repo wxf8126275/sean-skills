@@ -558,14 +558,13 @@ class WorkflowCase(unittest.TestCase):
         self.start(example='pet-booking')
         page = self.root / 'prototype/pet-booking/index.html'
         script = """<script>
-        const roles = document.querySelector('[data-role]');
         const ownerOnly = document.querySelector('#page-booking') && !document.querySelector('[data-page="page-desk"]');
-        roles.value = 'staff';
-        roles.dispatchEvent(new Event('change'));
+        const detail = {role:'staff', entry:false};
+        window.dispatchEvent(new CustomEvent('sean:role', {detail}));
         const second = document.querySelector('#page-desk');
         second.querySelector('input').value = 'Cookie';
         second.querySelector('[data-result]').click();
-        if (ownerOnly && !document.querySelector('#page-booking') && second.getClientRects().length &&
+        if (ownerOnly && detail.applied && !document.querySelector('[data-role], #page-booking') && second.getClientRects().length &&
             document.querySelector('output').textContent.includes('已确认') &&
             document.querySelector('output').textContent.includes('Cookie')) {
             document.body.dataset.result = 'ok';

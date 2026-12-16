@@ -31,7 +31,7 @@ class DocFlowCase(unittest.TestCase):
             removed = re.findall(r'(?i)sean (?:start|group|design|proto|plan|run|init|adjust|enhance|bug|redesign)\b', text)
             self.assertEqual(removed, [], path)
             self.assertTrue('已有' in text and '接入' in text, path)
-        self.assertIn('version: "6.3.0"', self.read('SKILL.md'))
+        self.assertIn('version: "6.4.0"', self.read('SKILL.md'))
 
     def test_cross_role_journeys_are_documented_end_to_end(self):
         for path in ('SKILL.md', 'README.md', 'references/cmd-build.md',

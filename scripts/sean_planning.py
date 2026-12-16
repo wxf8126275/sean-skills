@@ -161,7 +161,7 @@ def ensure_draft(root: Path, flow: dict, stage: str, blueprint: dict) -> None:
         path.write_text(contents, encoding='utf-8')
     drafts[stage] = checksum
     if is_proto:
-        flow['prototype_template'] = '6.3'
+        flow['prototype_template'] = '6.4'
 
 
 def prototype_files(root: Path, blueprint: dict) -> list[Path]:

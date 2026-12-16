@@ -262,7 +262,7 @@ class InteractionCase(unittest.TestCase):
         self.assertIn('父对象', '\n'.join(project.validate_blueprint(self.root, self.data)))
 
     def test_cache_includes_checker_version(self):
-        report = dict(status='pass', widths=[1440, 1024, 390], roles=['user', 'admin'],
+        report = dict(status='pass', widths=[1440, 1024, 390, 320], roles=['user', 'admin'],
                       cases=['A1', 'A2'], behavior_cases=['A1'], demo_cases=['A2'], routes=9, engine='one')
         self.path.parent.mkdir(parents=True)
         self.path.write_text(planning.prototype(self.data), encoding='utf-8')
